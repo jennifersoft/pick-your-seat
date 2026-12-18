@@ -41,7 +41,9 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 좌석표 저장
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     const members = page.locator('.member-item');
     const seated = page.locator('[data-seat][data-member]');
+    const canvas = page.locator('.game-board canvas');
     await start.click();
+    await expect(canvas).toBeVisible();
     await expect(page.locator('[data-seat]')).toHaveCount(13);
     await expect(members).toHaveCount(13);
     await expect(members.first()).toBeEnabled();
@@ -49,20 +51,22 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 좌석표 저장
         items.map((item) => item.getAttribute('data-name')!)
     );
     const assigned = new Map<number, string>();
+    await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000));
     for (const [i, name] of names.entries()) {
         const member = page.locator(`button[data-name="${name}"]`);
         await member.click();
+        await page.clock.fastForward(1300);
         await expect(button('평면')).toBeDisabled();
         await expect(seated).toHaveCount(i);
-        await expect(
-            page.locator(`.walker[data-player="${name}"] img:visible`).first()
-        ).toBeVisible();
+        await expect(canvas).toHaveAttribute('data-walker', name);
+        await expect(page.locator('.game-board img[src*="/animate/"]')).toHaveCount(0);
         if (i === 0 || i === 12) {
             await page.clock.fastForward(7000);
         } else {
             await button('이동 건너뛰기').click();
         }
         await expect(seated).toHaveCount(i + 1);
+        await expect(canvas).not.toHaveAttribute('data-walker');
         const pin = page.locator(`[data-seat][data-member="${name}"]`);
         await expect(pin).toHaveClass(/arrived/);
         const id = Number(await pin.getAttribute('data-seat'));
@@ -81,6 +85,7 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 좌석표 저장
         if (i < 12) await expect(member).toBeDisabled();
         if (i === 5) await button('평면').click();
     }
+    await page.clock.resume();
     await expect(page.getByText('모두 자리를 찾으셨네요.')).toBeVisible();
     await button('입체').click();
     // Even at a compact portrait size every seated member should be identifiable.
@@ -122,6 +127,7 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 좌석표 저장
     await start.click();
     await expect(page.locator('.member-item:enabled')).toHaveCount(13);
     await expect(seated).toHaveCount(0);
+    await expect(canvas).not.toHaveAttribute('data-walker');
     await expect(page.locator('[data-seat]')).toHaveCount(13);
     expect(errors).toEqual([]);
 });
@@ -161,8 +167,11 @@ test('모바일 둘러보기에서 시작하고 3D 연결이 끊겨도 2D에서 
     const id = Number(await page.locator('.pin[data-member="yoha"]').getAttribute('data-seat'));
     await button('다음 멤버').click();
     await page.locator('[data-name="david"]').click();
-    await page.locator('.game-board canvas').dispatchEvent('webglcontextlost');
+    const canvas = page.locator('.game-board canvas');
+    await expect(canvas).toHaveAttribute('data-walker', 'david');
+    await canvas.dispatchEvent('webglcontextlost');
     await expect(page.getByRole('status')).toContainText('2D로 진행합니다');
+    await expect(canvas).toHaveCount(0);
     await button('이동 건너뛰기').click();
     await button('카드 확인').click();
     await button('다음 멤버').click();

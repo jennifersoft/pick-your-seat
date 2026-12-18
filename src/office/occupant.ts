@@ -1,69 +1,157 @@
-import { Vector3, type Scene } from 'three';
+import { MathUtils, Vector3, type Group, type Mesh, type Scene } from 'three';
 import type { MemberName } from '@/components/types';
-import type { Seat } from './layout';
+import { createHead, dressTorso, outfit } from './appearance';
 import { group, type Kit } from './model';
+import type { WalkPose } from './walk';
 
-// Match the walking illustrations in public/animate.
-const shirts: Record<MemberName, number> = {
-    aaron: 0xfaf8f4,
-    aiden: 0x74e0c1,
-    albert: 0x633ca0,
-    alvin: 0xa4b2d3,
-    arnold: 0x4d6059,
-    chalse: 0x5dc9a8,
-    david: 0x18161c,
-    kevin: 0x9a9a99,
-    potato: 0x3e2967,
-    ryan: 0x4d6059,
-    sam: 0xfcc31e,
-    taylor: 0xea5041,
-    yoha: 0x5280dd
-};
+const up = new Vector3(0, 1, 0);
+const stride = 2.01; // metres per full left/right cycle
+const legLength = 0.441; // hip to knee and knee to ankle
+const { lerp, smoothstep, clamp } = MathUtils;
 
-export function sit(scene: Scene, kit: Kit, seat: Seat, name: MemberName) {
-    // The unrotated figure looks towards -Z. Hands rest on the keyboard edge.
-    const body = group(scene, seat.chair[0], 0, seat.chair[1], seat.facing < 0 ? 0 : Math.PI);
-    const { box, oval, rod } = kit;
-    const top = shirts[name],
-        skin = 0xffd6bf,
-        hair = 0x34234d;
-    const pants = name === 'david' ? 0x777871 : 0x44365f;
-    const wrist = seat.id === 12 ? 0.85 : 0.81;
-    box(body, top, 0, 0.84, -0.046, 0.39, 0.54, 0.28, 0.105).rotation.x = -0.13;
-    for (const side of [-1, 1]) {
-        const hip = side * 0.11;
-        box(body, pants, hip, 0.59, -0.16, 0.175, 0.16, 0.53, 0.07);
-        box(body, pants, hip, 0.355, -0.37, 0.148, 0.47, 0.15, 0.055);
-        box(body, hair, hip, 0.081, -0.43, 0.155, 0.126, 0.27, 0.048);
-        const shoulder = new Vector3(side * 0.174, 1.011, -0.081);
-        const elbow = new Vector3(side * 0.246, wrist, -0.22);
-        const hand = new Vector3(side * 0.136, wrist, -0.606);
-        oval(body, top, shoulder.x, shoulder.y, shoulder.z, 0.079, 0.085, 0.09);
-        rod(body, top, shoulder, elbow, 0.076);
-        rod(body, top, elbow, hand, 0.061);
-        oval(body, skin, hand.x, wrist, -0.635, 0.068, 0.048, 0.087);
+// Orient the mesh's long axis between two moving joints. Rounded trouser legs
+// overlap slightly at the joints, while sleeves end at the elbow.
+function link(mesh: Mesh, leg = false) {
+    const axis = new Vector3();
+    return (from: Vector3, to: Vector3) => {
+        axis.subVectors(to, from);
+        const length = axis.length();
+        mesh.position.copy(from).lerp(to, 0.5);
+        mesh.quaternion.setFromUnitVectors(up, axis.normalize());
+        mesh.scale.y = leg ? (length + 0.095) / 0.435 : length;
+    };
+}
+
+function createSide(root: Group, kit: Kit, colors: ReturnType<typeof outfit>, side: number) {
+    const { oval, box, cylinder } = kit;
+    const { shoes, pants, sleeve, forearm, skin } = colors;
+    const foot = group(root);
+    box(foot, shoes, 0, 0.043, -0.047, 0.162, 0.118, 0.286, 0.049);
+    box(foot, 0xece6d9, 0, 0.001, -0.046, 0.166, 0.038, 0.289, 0.017);
+    const shade = group(root);
+    kit.contact(shade, 0, -0.04, 0.43, 0.52, 0.012);
+
+    const knee = oval(root, pants, 0, 0, 0, 0.079, 0.08, 0.079);
+    const leg = (r: number) =>
+        link(box(root, pants, 0, 0, 0, 2 * r, 0.435, 1.94 * r, 0.72 * r), true);
+    const thigh = leg(0.085);
+    const calf = leg(0.074);
+    const shoulder = oval(root, sleeve, 0, 0, 0, 0.088, 0.09, 0.095);
+    const elbow = oval(root, sleeve, 0, 0, 0, 0.066, 0.066, 0.066);
+    const hand = oval(root, skin, 0, 0, 0, 0.068, 0.067, 0.084);
+    const upper = link(cylinder(root, sleeve, 0, 0, 0, 0.076, 1));
+    const lower = link(cylinder(root, forearm, 0, 0, 0, 0.055, 1));
+
+    const hip = new Vector3(side * 0.101, 0, 0);
+    const ankle = new Vector3();
+    const axis = new Vector3();
+    const bend = new Vector3();
+    const rest = new Vector3();
+
+    function moveLeg(height: number, cycle: number, pose: WalkPose) {
+        const { strength, turn, settle, step, lateral } = pose;
+        // During stance the foot moves backwards by the distance travelled.
+        // During swing it clears the floor and comes forward for the next step.
+        const f = (cycle + (side === 1 ? 0.5 : 0) + 0.17) % 1;
+        const air = clamp((f - 0.34) / 0.66, 0, 1);
+        const reach =
+            f < 0.34
+                ? (f - 0.17) * stride
+                : stride * 0.17 * (1 - 2 * smoothstep(air, 0, 1)) +
+                  0.112 * Math.sin(2 * Math.PI * air);
+        const lift = Math.sin(Math.PI * air) ** 2 * strength;
+        // Take the last step sideways, leading with the foot nearest the chair.
+        const lead = Math.sign(lateral) === side;
+        const slide = smoothstep(step, lead ? 0 : 0.22, lead ? 0.78 : 1);
+        hip.y = height;
+        ankle.set(
+            side * (0.11 + 0.022 * turn) + lateral * (slide - step),
+            0.078 +
+                0.21 * lift * (1 + 0.39 * Math.cos(Math.PI * air)) +
+                0.102 * Math.sin(Math.PI * slide),
+            reach * strength - 0.375 * settle - 0.135 * turn
+        );
+        // Solve the isosceles hip–knee–ankle triangle, bending towards local -Z.
+        axis.subVectors(ankle, hip);
+        bend.set(0, -axis.z, axis.y).normalize();
+        const offset = Math.sqrt(Math.max(0, legLength ** 2 - axis.lengthSq() / 4));
+        knee.position.copy(hip).lerp(ankle, 0.5).addScaledVector(bend, offset);
+        thigh(hip, knee.position);
+        calf(knee.position, ankle);
+        foot.rotation.x = -0.63 * lift * (1 - air);
+        foot.position.copy(ankle);
+        foot.position.y -= 0.055 + 0.19 * Math.sin(foot.rotation.x);
+        shade.position.set(ankle.x, 0, ankle.z);
+        shade.scale.setScalar((1 - lift * 0.55) * (1 - 0.58 * settle));
     }
-    const head = group(body, 0, 1.26, -0.122);
-    oval(head, skin, 0, 0, 0, 0.182, 0.219, 0.18);
-    if (name === 'potato') {
-        oval(head, 0xfcc31e, 0, 0.036, 0.035, 0.26, 0.246, 0.196);
-        oval(head, 0x2d963a, 0.098, 0.274, 0, 0.091, 0.033, 0.04).rotation.z = 0.48;
-    } else {
-        oval(head, hair, 0, 0.093, 0.03, 0.204, 0.164, 0.19);
-        oval(head, hair, -0.064, 0.14, -0.116, 0.144, 0.071, 0.073).rotation.z = 0.17;
-        if (name === 'yoha') box(head, hair, 0, -0.058, 0.118, 0.37, 0.43, 0.146, 0.072);
-        if (name === 'ryan') {
-            oval(head, 0xa4b2d3, 0, 0.174, 0, 0.217, 0.131, 0.202);
-            oval(head, 0xa4b2d3, 0, 0.164, -0.157, 0.192, 0.023, 0.167);
+
+    function moveArm(torso: Group, phase: number, pose: WalkPose, wrist: number) {
+        const swing = -Math.sin(phase + 0.23) * side * pose.strength;
+        const a = shoulder.position
+            .set(side * 0.19, 0.43, -0.015)
+            .applyEuler(torso.rotation)
+            .add(torso.position);
+        const b = elbow.position.set(
+            side * 0.248,
+            a.y - 0.259 + 0.049 * Math.abs(swing),
+            a.z - 0.172 * swing + 0.055
+        );
+        const c = hand.position.set(
+            side * 0.236,
+            b.y - 0.172 + 0.134 * swing,
+            b.z - 0.193 - 0.085 * swing
+        );
+        const ease = smoothstep(pose.settle, 0, 0.81);
+        b.lerp(rest.set(side * 0.248, wrist + 0.008, -0.205), ease);
+        c.lerp(rest.set(side * 0.138, wrist, -0.624), ease);
+        c.y += 0.04 * Math.sin(Math.PI * ease);
+        hand.scale.y = lerp(0.067, 0.046, ease);
+        upper(a, b);
+        lower(b, c);
+    }
+    return { moveLeg, moveArm };
+}
+
+// Keep the joints live until the final pose. The viewer can then batch this
+// same figure with kit.bake, including when a player skips the whole walk.
+export function createOccupant(scene: Scene, kit: Kit, name: MemberName) {
+    const root = group(scene);
+    const torso = group(root);
+    const colors = outfit(name);
+    const shadow = group(root);
+    kit.contact(shadow, 0, 0, 1.17, 0.88, 0.009);
+    const hips = kit.box(root, colors.pants, 0, 0, 0, 0.374, 0.19, 0.25, 0.075);
+    kit.box(torso, colors.shirt, 0, 0.257, 0, 0.419, 0.535, 0.298, 0.106);
+    kit.cylinder(torso, colors.skin, 0, 0.525, 0, 0.099, 0.18);
+    dressTorso(torso, kit, name);
+    const head = createHead(torso, kit, name);
+    const sides = [-1, 1].map((side) => createSide(root, kit, colors, side));
+    // Use the office's static shadow map and move only the soft contact shadows.
+    root.traverse((part) => {
+        part.receiveShadow = true;
+    });
+
+    function pose(state: WalkPose, seatId: number) {
+        const { position, yaw, distance, strength, settle, headYaw } = state;
+        const cycle = distance / stride;
+        const phase = Math.PI * 2 * cycle;
+        const bob = 0.037 * Math.cos(phase * 2) * strength;
+        const height = lerp(0.908 - bob, 0.605, settle);
+        root.position.copy(position);
+        root.rotation.y = yaw;
+        shadow.scale.setScalar(1 - settle * 0.45);
+        torso.position.set(0, height - 0.015, -0.027 * settle);
+        hips.position.y = height - 0.006;
+        torso.rotation.set(
+            -0.14 * (strength + settle) - 0.2 * Math.sin(Math.PI * settle),
+            Math.sin(phase + 0.5) * 0.13 * strength,
+            0.028 * Math.sin(phase) * strength
+        );
+        head.rotation.set(0.128 + 0.12 * strength + 0.04 * settle, headYaw, 0);
+        for (const side of sides) {
+            side.moveLeg(height, cycle, state);
+            side.moveArm(torso, phase, state, seatId === 12 ? 0.887 : 0.842);
         }
     }
-    for (const side of [-1, 1]) {
-        oval(head, skin, 0.17 * side, -0.015, 0, 0.034, 0.057, 0.032);
-        if (name === 'alvin' || name === 'potato' || name === 'taylor') {
-            oval(head, hair, side * 0.079, 0, -0.17, 0.073, 0.069, 0.018);
-            oval(head, skin, side * 0.079, 0, -0.176, 0.061, 0.057, 0.018);
-        }
-        oval(head, hair, side * 0.074, 0, -0.19, 0.012, 0.019, 0.011);
-    }
-    kit.bake(body);
+    return { root, pose };
 }

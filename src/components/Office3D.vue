@@ -5,7 +5,6 @@ import { useSceneStore } from '@/stores/scene';
 import { seats as locations } from '@/office/layout';
 import type { createViewer } from '@/office/viewer';
 import { MemberStep, memberLabel, seatNumber } from './types';
-import OfficeWalker from './OfficeWalker.vue';
 
 const emit = defineEmits<{ ready: []; fallback: [] }>();
 const store = useSceneStore();
@@ -14,7 +13,6 @@ const walking = computed(() => playerStep.value === MemberStep.Finding);
 const places = computed(() => locations.map(({ id }) => ({ id, name: seats.value[id] })));
 const canvas = useTemplateRef('room');
 const pins = useTemplateRef('pins');
-const walker = useTemplateRef('walker');
 const view = ref<'overview' | 'plan'>('overview');
 let viewer: ReturnType<typeof createViewer> | undefined;
 
@@ -25,7 +23,6 @@ onMounted(async () => {
         viewer = createViewer(
             canvas.value,
             Array.from(pins.value!.querySelectorAll('[data-seat]')),
-            walker.value!,
             'game'
         );
         if (view.value !== 'overview') viewer.switchView(view.value);
@@ -48,8 +45,8 @@ watch(playerStep, (step) => {
     if (step === MemberStep.Ready) {
         switchTo(view.value);
     } else if (seat && player.value) {
-        if (step === MemberStep.Finding) viewer?.walk(seat, store.seatDown);
-        if (step === MemberStep.Found) viewer?.seatMember(seat, player.value);
+        if (step === MemberStep.Finding) viewer?.walk(seat, player.value, store.seatDown);
+        if (step === MemberStep.Found) viewer?.finishWalk();
     }
 });
 </script>
@@ -77,9 +74,6 @@ watch(playerStep, (step) => {
                 </template>
                 <template v-else>{{ seatNumber(id) }}</template>
             </div>
-        </div>
-        <div class="walker" ref="walker" v-show="walking" :data-player="player">
-            <OfficeWalker v-if="walking && player" :name="player" />
         </div>
     </section>
     <nav aria-label="사무실 시점">
@@ -132,17 +126,10 @@ canvas {
 canvas:active {
     cursor: grabbing;
 }
-.pin,
-.walker {
+.pin {
     position: absolute;
     transform: translate(-50%, -100%);
     pointer-events: none;
-}
-.pin:not([style]),
-.walker:not([data-direction]) {
-    visibility: hidden;
-}
-.pin {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -174,11 +161,10 @@ canvas:active {
         0 0 0 3px #fff,
         0 3px 10px #21190048;
 }
-.walker {
-    height: clamp(42px, min(10cqw, 10.5cqh), 128px);
-    aspect-ratio: 1;
-    filter: drop-shadow(0 2px 2px #0004);
-    z-index: 2;
+/* Keep numbers and names out of the way of the moving figure. */
+.pin:not([style]),
+canvas[data-walker] + div .pin {
+    visibility: hidden;
 }
 nav {
     display: flex;

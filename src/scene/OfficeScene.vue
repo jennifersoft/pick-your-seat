@@ -64,7 +64,9 @@ onUnmounted(() => music.pause());
                 >
                     <svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7" /></svg>
                 </button>
-                <h1>R&amp;D CENTER <small>3F</small></h1>
+                <h1 v-show="!is3D || playerStep !== MemberStep.Finding">
+                    R&amp;D CENTER <small>3F</small>
+                </h1>
             </header>
             <Office3D v-if="is3D" @ready="loaded = true" @fallback="fallback = true" />
             <p v-if="loading" role="status">사무실을 준비하고 있어요…</p>

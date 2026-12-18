@@ -18,9 +18,10 @@ import {
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createKit, disposeModel } from './model';
 import { createRoom } from './room';
-import { sit } from './occupant';
+import { createOccupant } from './occupant';
+import { createWalk } from './walk';
 import type { MemberName } from '@/components/types';
-import { room, routeTo, seats, type Point, type Seat } from './layout';
+import { room, routeTo, seats, type Seat } from './layout';
 
 const viewpoints = {
     entrance: { position: [room.entranceX + 0.19, 1.58, -6.06], target: [-1.01, 1.12, 2.2] },
@@ -36,7 +37,6 @@ export type View = 'overview' | 'plan' | keyof typeof viewpoints;
 export function createViewer(
     canvas: HTMLCanvasElement,
     pins: HTMLElement[],
-    walker: HTMLElement,
     mode: 'tour' | 'game' = 'tour'
 ) {
     const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -99,8 +99,18 @@ export function createViewer(
         frame = 0,
         dirty = true;
     let selected: Seat | undefined;
-    let trip: { points: Vector3[]; distance: number; start: number; done: () => void } | undefined;
-    let focus: { offset: Vector3; origin: Vector3; start: number } | undefined;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let preview: ReturnType<typeof createOccupant> | undefined;
+    let trip:
+        | {
+              actor: ReturnType<typeof createOccupant>;
+              route: ReturnType<typeof createWalk>;
+              seat: Seat;
+              start: number;
+              done: () => void;
+          }
+        | undefined;
+    let focus: { target: Vector3; origin: Vector3; zoom: number; start: number } | undefined;
 
     const projected = new Vector3();
     function anchor(el: HTMLElement, pos: Vector3) {
@@ -111,21 +121,48 @@ export function createViewer(
         el.style.top = y + 'px';
     }
     const labels = seats.map((s) => new Vector3(s.chair[0], 1.22, s.chair[1]));
-    const traveler = new Vector3();
+    function frameMap(x: number, z: number, zoom: number) {
+        map.position.x += x - orbit.target.x;
+        map.position.z += z - orbit.target.z;
+        orbit.target.x = x;
+        orbit.target.z = z;
+        map.zoom = zoom;
+        map.updateProjectionMatrix();
+        map.updateMatrixWorld();
+        dirty = true;
+    }
+
     function draw(now: number) {
         frame = 0;
+        if (trip) {
+            const { route, actor, seat, start, done } = trip;
+            const elapsed = now - start;
+            if (elapsed >= route.duration) {
+                finishWalk();
+                done();
+                return;
+            }
+            const pose = route.sample(elapsed);
+            actor.pose(pose, seat.id);
+            if (mode === 'game') {
+                if (view === 'overview' && !reduceMotion.matches) {
+                    // Follow the current player, without revealing the destination.
+                    const t = MathUtils.smoothstep(elapsed, 0, 720);
+                    const { x, z } = pose.position;
+                    frameMap(0.9 * x * t, 0.9 * z * t, 1 + 1.55 * t);
+                } else {
+                    // A top-down figure is hard to spot at the scale of a phone.
+                    marker.visible = true;
+                    marker.position.copy(pose.position);
+                    marker.position.y = 0.017;
+                }
+            }
+            frame = requestAnimationFrame(draw);
+        }
         if (focus) {
-            const t = MathUtils.smoothstep(now - focus.start, 0, 420);
-            const delta = projected
-                .copy(focus.origin)
-                .addScaledVector(focus.offset, t)
-                .sub(orbit.target);
-            orbit.target.add(delta);
-            map.position.add(delta);
-            map.zoom = 1 + 0.32 * t;
-            map.updateProjectionMatrix();
-            map.updateMatrixWorld();
-            dirty = true;
+            const t = MathUtils.smoothstep(now - focus.start, 0, 520);
+            const { x, z } = projected.lerpVectors(focus.origin, focus.target, t);
+            frameMap(x, z, MathUtils.lerp(focus.zoom, 1.32, t));
             if (t === 1) {
                 focus = undefined;
                 orbit.enabled = true;
@@ -137,42 +174,11 @@ export function createViewer(
             model.right.visible = dir.x > 0.06;
             model.front.visible = dir.z < -0.06;
             model.rear.visible = dir.z > 0.06;
-            pins.forEach((pin, i) => anchor(pin, labels[i]!));
+            if (!trip || mode === 'tour') pins.forEach((pin, i) => anchor(pin, labels[i]!));
         }
-        if (dirty) {
+        if (dirty || trip) {
             renderer.render(scene, camera);
             dirty = false;
-        }
-        if (trip) {
-            const t = Math.min(1, (now - trip.start) / Math.min(6300, trip.distance * 285));
-            let run = t * trip.distance;
-            for (let i = 1; i < trip.points.length; i++) {
-                const a = trip.points[i - 1]!,
-                    b = trip.points[i]!;
-                const length = a.distanceTo(b);
-                if (run <= length || i === trip.points.length - 1) {
-                    traveler.lerpVectors(a, b, MathUtils.clamp(run / length, 0, 1));
-                    const direction = projected
-                        .subVectors(b, a)
-                        .transformDirection(camera.matrixWorldInverse);
-                    walker.dataset.direction =
-                        Math.abs(direction.x) > Math.abs(direction.y)
-                            ? direction.x > 0
-                                ? 'right'
-                                : 'left'
-                            : direction.y > 0
-                              ? 'back'
-                              : 'straight';
-                    break;
-                }
-                run -= length;
-            }
-            anchor(walker, traveler);
-            if (t >= 1) {
-                const done = trip.done;
-                stop();
-                done();
-            } else frame = requestAnimationFrame(draw);
         }
     }
     function invalidate() {
@@ -207,6 +213,9 @@ export function createViewer(
     }
 
     function stop() {
+        if (preview) preview.root.visible = false;
+        if (selected) labels[selected.id]!.y = 1.22;
+        delete canvas.dataset.walker;
         trip = undefined;
         focus = undefined;
         orbit.enabled = camera === map;
@@ -271,34 +280,40 @@ export function createViewer(
         }
         invalidate();
     }
-    function walk(seat: Seat, done: () => void) {
-        delete walker.dataset.direction;
+    function walk(seat: Seat, name: MemberName, done: () => void) {
         switchView(view === 'plan' ? 'plan' : 'overview');
         select(mode === 'tour' ? seat : undefined);
         orbit.enabled = mode === 'tour';
-        const points = routeTo(seat).map(([x, z]: Point) => new Vector3(x, 0, z));
-        const distance = points.reduce(
-            (sum, b, i) => (i ? sum + b.distanceTo(points[i - 1]!) : 0),
-            0
-        );
-        trip = { points, distance, start: performance.now(), done };
+        // The tour reuses one unbatched David across retries and cancellations.
+        const actor = preview ?? createOccupant(scene, kit, name);
+        if (mode === 'tour') preview = actor;
+        actor.root.visible = true;
+        trip = { actor, route: createWalk(seat), seat, start: performance.now(), done };
+        canvas.dataset.walker = name;
         invalidate();
     }
-    function seatMember(seat: Seat, name: MemberName) {
-        stop();
-        sit(scene, kit, seat, name);
-        labels[seat.id]!.y = 1.67;
-        const [x, z] = seat.chair;
-        marker.position.set(x, 0.017, z);
-        marker.visible = true;
-        renderer.shadowMap.needsUpdate = true;
-        if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-            orbit.enabled = false;
-            focus = {
-                offset: new Vector3(x, 0, z).multiplyScalar(0.52),
-                origin: orbit.target.clone(),
-                start: performance.now()
-            };
+
+    function finishWalk() {
+        if (!trip) return;
+        const { route, actor, seat } = trip;
+        trip = undefined;
+        delete canvas.dataset.walker;
+        actor.pose(route.sample(route.duration), seat.id);
+        labels[seat.id]!.y = 1.78;
+        if (mode === 'game') {
+            kit.bake(actor.root);
+            renderer.shadowMap.needsUpdate = true;
+            const [x, z] = seat.chair;
+            marker.position.set(x, 0.017, z);
+            marker.visible = true;
+            if (reduceMotion.matches) orbit.enabled = true;
+            else
+                focus = {
+                    target: new Vector3(x * 0.52, 0, z * 0.52),
+                    origin: orbit.target.clone(),
+                    zoom: map.zoom,
+                    start: performance.now()
+                };
         }
         invalidate();
     }
@@ -353,7 +368,7 @@ export function createViewer(
         switchView,
         select,
         walk,
-        seatMember,
+        finishWalk,
         zoom,
         dispose() {
             observer.disconnect();

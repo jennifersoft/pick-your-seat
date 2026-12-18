@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
 import { seatNumber } from '@/components/types';
-import OfficeWalker from '@/components/OfficeWalker.vue';
 import { useSceneStore } from '@/stores/scene';
 import { seats, type Seat } from '@/office/layout';
 import { createViewer, type View } from '@/office/viewer';
@@ -30,7 +29,6 @@ const error = ref(false);
 const seat = ref<Seat>();
 const canvas = useTemplateRef('room');
 const pins = useTemplateRef('pins');
-const walker = useTemplateRef('walker');
 let viewer: ReturnType<typeof createViewer> | undefined;
 function choose(next?: Seat) {
     seat.value = next;
@@ -46,7 +44,7 @@ function walk() {
     if (!seat.value || !viewer) return;
     arrived.value = false;
     walking.value = true;
-    viewer.walk(seat.value, () => {
+    viewer.walk(seat.value, 'david', () => {
         walking.value = false;
         arrived.value = true;
     });
@@ -57,11 +55,7 @@ function toggleNumbers() {
 }
 onMounted(() => {
     try {
-        viewer = createViewer(
-            canvas.value!,
-            Array.from(pins.value!.querySelectorAll('button')),
-            walker.value!
-        );
+        viewer = createViewer(canvas.value!, Array.from(pins.value!.querySelectorAll('button')));
     } catch (cause) {
         error.value = true;
         console.error('Could not load 3D office', cause);
@@ -84,9 +78,6 @@ onUnmounted(() => viewer?.dispose());
                 >
                     {{ arrived && seat?.id === place.id ? 'David' : seatNumber(place.id) }}
                 </button>
-            </div>
-            <div class="walker" v-show="walking" ref="walker">
-                <OfficeWalker name="david" />
             </div>
         </section>
 
@@ -336,16 +327,13 @@ footer p {
 .inside :is(header, footer, .tools) {
     z-index: 1;
 }
-.pins button,
-.walker {
+.pins button {
     position: absolute;
     transform: translate(-50%, -100%);
     font-size: 12px;
     font-weight: 700;
     min-width: 31px;
     height: 28px;
-}
-.pins button {
     padding: 0 7px;
     box-shadow: 0 2px 8px #24211a36;
 }
@@ -376,12 +364,8 @@ footer p {
     padding: 6px 15px;
     font-size: 14px;
 }
-.walker {
-    pointer-events: none;
-    height: clamp(38px, min(9.5vw, 8vh), 97px);
-    aspect-ratio: 1;
-    z-index: 2;
-    filter: drop-shadow(0 2px 3px #0003);
+canvas[data-walker] + .pins {
+    opacity: 0.25;
 }
 .warning {
     position: absolute;

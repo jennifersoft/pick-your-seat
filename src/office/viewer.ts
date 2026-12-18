@@ -37,7 +37,7 @@ export type View = 'overview' | 'plan' | keyof typeof viewpoints;
 export function createViewer(
     canvas: HTMLCanvasElement,
     pins: HTMLElement[],
-    mode: 'tour' | 'game' = 'tour'
+    game?: { seats: readonly (MemberName | null)[] }
 ) {
     const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
     renderer.shadowMap.enabled = true;
@@ -144,7 +144,7 @@ export function createViewer(
             }
             const pose = route.sample(elapsed);
             actor.pose(pose, seat.id);
-            if (mode === 'game') {
+            if (game) {
                 if (view === 'overview' && !reduceMotion.matches) {
                     // Follow the current player, without revealing the destination.
                     const t = MathUtils.smoothstep(elapsed, 0, 720);
@@ -174,7 +174,7 @@ export function createViewer(
             model.right.visible = dir.x > 0.06;
             model.front.visible = dir.z < -0.06;
             model.rear.visible = dir.z > 0.06;
-            if (!trip || mode === 'tour') pins.forEach((pin, i) => anchor(pin, labels[i]!));
+            if (!trip || !game) pins.forEach((pin, i) => anchor(pin, labels[i]!));
         }
         if (dirty || trip) {
             renderer.render(scene, camera);
@@ -198,7 +198,7 @@ export function createViewer(
         const aspect = width / height;
         const plan = view === 'plan';
         // Fit the room between the header and controls, keeping the full canvas for zooming.
-        const padding = mode === 'game' ? Math.min(110, height * 0.18) : 0;
+        const padding = game ? Math.min(110, height * 0.18) : 0;
         const usableHeight = height - padding;
         const units = Math.max((plan ? 11.65 : 17.9) / width, (plan ? 14.3 : 15.4) / usableHeight);
         map.top = (usableHeight / 2 + padding * 0.34) * units;
@@ -282,15 +282,24 @@ export function createViewer(
     }
     function walk(seat: Seat, name: MemberName, done: () => void) {
         switchView(view === 'plan' ? 'plan' : 'overview');
-        select(mode === 'tour' ? seat : undefined);
-        orbit.enabled = mode === 'tour';
+        select(game ? undefined : seat);
+        orbit.enabled = !game;
         // The tour reuses one unbatched David across retries and cancellations.
         const actor = preview ?? createOccupant(scene, kit, name);
-        if (mode === 'tour') preview = actor;
+        if (!game) preview = actor;
         actor.root.visible = true;
         trip = { actor, route: createWalk(seat), seat, start: performance.now(), done };
         canvas.dataset.walker = name;
         invalidate();
+    }
+
+    function sit(actor: ReturnType<typeof createOccupant>, seat: Seat, route = createWalk(seat)) {
+        actor.pose(route.sample(route.duration), seat.id);
+        labels[seat.id]!.y = 1.78;
+        if (game) {
+            kit.bake(actor.root);
+            renderer.shadowMap.needsUpdate = true;
+        }
     }
 
     function finishWalk() {
@@ -298,11 +307,8 @@ export function createViewer(
         const { route, actor, seat } = trip;
         trip = undefined;
         delete canvas.dataset.walker;
-        actor.pose(route.sample(route.duration), seat.id);
-        labels[seat.id]!.y = 1.78;
-        if (mode === 'game') {
-            kit.bake(actor.root);
-            renderer.shadowMap.needsUpdate = true;
+        sit(actor, seat, route);
+        if (game) {
             const [x, z] = seat.chair;
             marker.position.set(x, 0.017, z);
             marker.visible = true;
@@ -353,6 +359,13 @@ export function createViewer(
         if (camera === eye) {
             e.preventDefault();
             zoom(Math.exp(-e.deltaY * 0.001));
+        }
+    }
+    // Rebuild seated characters after WebGL context loss without replaying their turns.
+    if (game) {
+        for (const seat of seats) {
+            const name = game.seats[seat.id];
+            if (name) sit(createOccupant(scene, kit, name), seat);
         }
     }
     orbit.addEventListener('change', invalidate);

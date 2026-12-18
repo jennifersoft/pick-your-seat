@@ -41,7 +41,7 @@ const ready = computed(() => store.playerStep === MemberStep.Ready);
             @save-image="$emit('saveImage')"
         />
         <MemberList v-else-if="ready" :disabled="disabled" />
-        <MemberAction v-else />
+        <MemberAction v-else :disabled="disabled" />
     </aside>
 </template>
 

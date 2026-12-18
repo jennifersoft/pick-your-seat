@@ -4,6 +4,7 @@ import { storeToRefs } from 'pinia';
 import { memberLabel, MemberStep, seatNumber } from './types';
 import { useSceneStore } from '@/stores/scene';
 
+defineProps<{ disabled: boolean }>();
 const store = useSceneStore();
 const {
     currentPlayerNameOrNull: player,
@@ -28,7 +29,9 @@ const finding = computed(() => playerStep.value === MemberStep.Finding);
                 <strong>{{ seatNumber(goingSeatIndex) }}번</strong> 자리에 앉았어요!
             </p>
         </div>
-        <button v-if="finding" class="secondary" @click="store.seatDown">이동 건너뛰기</button>
+        <button v-if="finding" class="secondary" :disabled="disabled" @click="store.seatDown">
+            이동 건너뛰기
+        </button>
         <button v-else class="primary" :disabled="!!cardOrNull" @click="store.confirmAndNext">
             {{ seatsFull ? '결과 보기' : '다음 멤버' }}
         </button>

@@ -6,7 +6,7 @@ import { seats as locations } from '@/office/layout';
 import type { createViewer } from '@/office/viewer';
 import { MemberStep, memberLabel, seatNumber } from './types';
 
-const emit = defineEmits<{ ready: []; fallback: [] }>();
+const emit = defineEmits<{ ready: []; unavailable: [] }>();
 const store = useSceneStore();
 const { currentPlayerNameOrNull: player, goingSeatIndex, seats, playerStep } = storeToRefs(store);
 const walking = computed(() => playerStep.value === MemberStep.Finding);
@@ -23,13 +23,14 @@ onMounted(async () => {
         viewer = createViewer(
             canvas.value,
             Array.from(pins.value!.querySelectorAll('[data-seat]')),
-            'game'
+            { seats: seats.value }
         );
-        if (view.value !== 'overview') viewer.switchView(view.value);
+        if (walking.value) startWalk();
+        else if (view.value !== 'overview') viewer.switchView(view.value);
         emit('ready');
     } catch (cause) {
-        console.warn('3D 사무실을 불러오지 못해 2D로 전환합니다.', cause);
-        emit('fallback');
+        console.warn('3D 사무실을 불러오지 못했습니다.', cause);
+        emit('unavailable');
     }
 });
 onUnmounted(() => viewer?.dispose());
@@ -40,14 +41,15 @@ function switchTo(next: 'overview' | 'plan') {
     viewer?.switchView(next);
 }
 
-watch(playerStep, (step) => {
+function startWalk() {
     const seat = locations[goingSeatIndex.value];
-    if (step === MemberStep.Ready) {
-        switchTo(view.value);
-    } else if (seat && player.value) {
-        if (step === MemberStep.Finding) viewer?.walk(seat, player.value, store.seatDown);
-        if (step === MemberStep.Found) viewer?.finishWalk();
-    }
+    if (seat && player.value) viewer?.walk(seat, player.value, store.seatDown);
+}
+
+watch(playerStep, (step) => {
+    if (step === MemberStep.Ready) switchTo(view.value);
+    else if (step === MemberStep.Finding) startWalk();
+    else if (step === MemberStep.Found) viewer?.finishWalk();
 });
 </script>
 
@@ -57,7 +59,7 @@ watch(playerStep, (step) => {
             data-html2canvas-ignore
             ref="room"
             aria-label="3D 좌석 배치도"
-            @webglcontextlost="emit('fallback')"
+            @webglcontextlost="emit('unavailable')"
         />
         <div ref="pins">
             <div

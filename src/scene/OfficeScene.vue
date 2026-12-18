@@ -5,16 +5,13 @@ import { playSound } from '@/audio';
 import { MemberStep } from '@/components/types';
 import { useSceneStore } from '@/stores/scene';
 import MemberWrapper from '@/components/MemberWrapper.vue';
-import SeatsNLoads from '@/components/SeatsNLoads.vue';
+import SeatChart from '@/components/SeatChart.vue';
 import CardLayer from '@/components/CardLayer.vue';
 import Office3D from '@/components/Office3D.vue';
 
 const store = useSceneStore();
 const { cardOrNull, seatsFull, currentPlayerNameOrNull, playerStep } = storeToRefs(store);
-const fallback = ref(false);
-const is3D = computed(() => store.mode === '3d' && !fallback.value);
-const loaded = ref(false);
-const loading = computed(() => is3D.value && !loaded.value);
+const room = ref<'loading' | 'ready' | 'error'>('loading');
 const finished = computed(() => seatsFull.value && !currentPlayerNameOrNull.value);
 const seatPlan = useTemplateRef('seatPlan');
 const saving = ref(false);
@@ -41,8 +38,8 @@ function leave() {
 }
 
 const music = new Audio('./sound/playing-in-color.mp3');
-watch(playerStep, (step) => {
-    if (step === MemberStep.Finding) {
+watch([playerStep, room], ([step, state]) => {
+    if (step === MemberStep.Finding && state === 'ready') {
         music.currentTime = 0;
         void playSound(music);
     } else {
@@ -53,7 +50,7 @@ onUnmounted(() => music.pause());
 </script>
 
 <template>
-    <main class="office" :class="{ flat: !is3D }" :inert="!!cardOrNull">
+    <main class="office" :inert="!!cardOrNull">
         <div class="stage">
             <header>
                 <button
@@ -64,31 +61,27 @@ onUnmounted(() => music.pause());
                 >
                     <svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7" /></svg>
                 </button>
-                <h1 v-show="!is3D || playerStep !== MemberStep.Finding">
-                    R&amp;D CENTER <small>3F</small>
-                </h1>
+                <h1 v-show="playerStep !== MemberStep.Finding">R&amp;D CENTER <small>3F</small></h1>
             </header>
-            <Office3D v-if="is3D" @ready="loaded = true" @fallback="fallback = true" />
-            <p v-if="loading" role="status">사무실을 준비하고 있어요…</p>
-            <p v-if="fallback" role="status">3D를 불러올 수 없어 2D로 진행합니다.</p>
-            <div
-                v-if="!is3D || finished"
-                :key="is3D ? 'snapshot' : '2d'"
-                class="plan"
-                :class="{ snapshot: is3D }"
-                :aria-hidden="is3D"
-            >
-                <SeatsNLoads ref="seatPlan" :snapshot="is3D" />
+            <div v-if="room === 'error'" class="message" role="alert">
+                <strong>3D 사무실을 열 수 없어요.</strong>
+                <p>브라우저에서 WebGL 2를 사용할 수 있는지 확인해 주세요.</p>
+                <button @click="room = 'loading'">다시 시도</button>
+            </div>
+            <Office3D v-else @ready="room = 'ready'" @unavailable="room = 'error'" />
+            <p v-if="room === 'loading'" class="message" role="status">사무실을 준비하고 있어요…</p>
+            <div v-if="finished" class="snapshot" aria-hidden="true">
+                <SeatChart ref="seatPlan" />
             </div>
         </div>
         <MemberWrapper
-            :disabled="loading"
+            :disabled="room !== 'ready'"
             :saving="saving"
             :save-error="saveError"
             @save-image="saveImage"
         />
     </main>
-    <CardLayer v-if="cardOrNull" :card="cardOrNull" :delay="is3D ? 800 : 100" />
+    <CardLayer v-if="cardOrNull" :card="cardOrNull" :delay="800" />
 </template>
 
 <style scoped>
@@ -101,9 +94,6 @@ onUnmounted(() => music.pause());
     color: #272923;
     padding: 20px 20px 20px 0;
     overflow: hidden;
-}
-.flat {
-    background: #e8cb8b;
 }
 .stage {
     position: relative;
@@ -159,25 +149,31 @@ svg {
     stroke-linecap: round;
     stroke-linejoin: round;
 }
-p {
+.message {
     position: absolute;
-    top: 48%;
+    inset: 56px 20px 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
     text-align: center;
-    width: 100%;
-    pointer-events: none;
+    word-break: keep-all;
 }
-.flat p {
-    top: auto;
-    bottom: 6px;
-    font-size: 14px;
+.message strong {
+    font-size: 20px;
 }
-.plan {
-    position: absolute;
-    inset: 62px 0 28px;
-    display: grid;
-    place-items: center;
-    grid-template-columns: 100%;
-    grid-template-rows: 100%;
+.message button {
+    background: #292b26;
+    color: white;
+    border: none;
+    border-radius: 24px;
+    padding: 12px 28px;
+    font: inherit;
+    cursor: pointer;
+}
+.message button:hover {
+    background: #454641;
 }
 .snapshot {
     position: fixed;
@@ -207,9 +203,6 @@ p {
     header button {
         width: 34px;
         height: 34px;
-    }
-    .plan:not(.snapshot) {
-        top: 44px;
     }
 }
 @media (max-width: 760px) and (orientation: portrait) {

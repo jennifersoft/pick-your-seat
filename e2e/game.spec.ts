@@ -42,6 +42,8 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 좌석표 저장
     const members = page.locator('.member-item');
     const seated = page.locator('[data-seat][data-member]');
     const canvas = page.locator('.game-board canvas');
+    await expect(start).toBeVisible();
+    await expect(page.getByText('2D로 시작')).toHaveCount(0);
     await start.click();
     await expect(canvas).toBeVisible();
     await expect(page.locator('[data-seat]')).toHaveCount(13);
@@ -132,53 +134,45 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 좌석표 저장
     expect(errors).toEqual([]);
 });
 
-test('2D 모드에서 기존 이동, 13명 추첨과 PNG 저장을 지원한다', async ({ page }) => {
-    await page.clock.install();
-    await page.goto('./');
-    await page.getByRole('button', { name: '2D로 시작' }).click();
-    await expect(page.locator('img[src*="/seat/empty_"]')).toHaveCount(13);
-    await expect(page.locator('.game-board')).toHaveCount(0);
-    for (const [i, member] of (await page.locator('.member-item').all()).entries()) {
-        const name = await member.getAttribute('data-name');
-        await member.click();
-        await page.clock.runFor(18_000);
-        await page.getByRole('button', { name: '카드 확인' }).click();
-        const seat = page.locator(`img[src*="/seat/${name}_"]`);
-        await expect(seat).toBeVisible();
-        await expect(seat).not.toHaveJSProperty('naturalWidth', 0);
-        await page.getByRole('button', { name: i === 12 ? '결과 보기' : '다음 멤버' }).click();
-    }
-    await expect(page.locator('img[src*="/seat/empty_"]')).toHaveCount(0);
-    await checkDownload(page);
-    await page.getByRole('button', { name: '게임 다시하기' }).click();
-    await page.clock.runFor(1_000);
-    await expect(page.getByText('시작하기', { exact: true })).toBeVisible();
-});
-
-test('모바일 둘러보기에서 시작하고 3D 연결이 끊겨도 2D에서 이어서 진행한다', async ({ page }) => {
+test('모바일에서 3D 재시도 시 착석한 멤버와 이동 중인 멤버의 자리를 유지한다', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('./#office');
     const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const canvas = page.locator('.game-board canvas');
+    const yoha = page.locator('.pin[data-member="yoha"]');
     await button('게임 시작').click();
-    await expect(page.locator('.game-board canvas')).toBeVisible();
+    await expect(canvas).toBeVisible();
     await page.locator('[data-name="yoha"]').click();
     await button('이동 건너뛰기').click();
     await button('카드 확인').click();
-    const id = Number(await page.locator('.pin[data-member="yoha"]').getAttribute('data-seat'));
+    const id = await yoha.getAttribute('data-seat');
     await button('다음 멤버').click();
-    await page.locator('[data-name="david"]').click();
-    const canvas = page.locator('.game-board canvas');
+    // Pick the first empty seat for David without affecting Three.js or the retry.
+    await page.locator('[data-name="david"]').evaluate((member) => {
+        const random = Math.random;
+        try {
+            Math.random = () => 0;
+            member.click();
+        } finally {
+            Math.random = random;
+        }
+    });
     await expect(canvas).toHaveAttribute('data-walker', 'david');
     await canvas.dispatchEvent('webglcontextlost');
-    await expect(page.getByRole('status')).toContainText('2D로 진행합니다');
+    await expect(page.getByRole('alert')).toContainText('WebGL 2');
     await expect(canvas).toHaveCount(0);
+    await expect(page.locator('.seats-n-loads')).toHaveCount(0);
+    await button('다시 시도').click();
+    await expect(canvas).toHaveAttribute('data-walker', 'david');
+    await expect(yoha).toHaveAttribute('data-seat', id!);
     await button('이동 건너뛰기').click();
     await button('카드 확인').click();
     await button('다음 멤버').click();
-    await expect(
-        page.locator('.seats-n-loads img').nth(id < 6 ? id : id === 12 ? 6 : id + 1)
-    ).toHaveAttribute('src', /\/seat\/yoha_/);
-    await expect(page.locator('img[src*="/seat/david_"]')).toHaveCount(1);
+    await expect(yoha).toBeVisible();
+    await expect(page.locator('.pin[data-member="david"]')).toHaveAttribute(
+        'data-seat',
+        id === '0' ? '1' : '0'
+    );
     await expect(page.locator('.member-item:disabled')).toHaveCount(2);
     await expect(page.locator('.member-item:enabled')).toHaveCount(11);
 });

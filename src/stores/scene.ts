@@ -18,46 +18,29 @@ export const SEATS_CARD = [
     EVENT_CARD.INDEPENDENT,
     EVENT_CARD.CENTER
 ];
-export const ANI_STEP = {
-    APPEAR: 0,
-    ROTATION_RIGHT: 1,
-    ROTATION_DOWN: 2,
-    ROTATION_LEFT: 3,
-    ROTATION_UP: 4,
-    MOVE_LEFT: 5,
-    MOVE_RIGHT: 6,
-    MOVE_UP_TO_SPECIAL_SEAT: 7,
-    STOP: 8
-};
 
 export const useSceneStore = defineStore('scene', () => {
     const sceneStep = ref(SceneStep.Intro);
-    const mode = ref<'3d' | '2d'>('3d');
     const playerStep = ref(MemberStep.Ready);
-    const aniStep = ref(ANI_STEP.APPEAR);
     const goingSeatIndex = ref<number>(-1);
     const cardOrNull = ref<Card | null>(null);
 
     const currentPlayerNameOrNull = ref<MemberName | null>(null);
-    const currentPlayerPosition = ref({ x: 220, y: 0 });
     const seats = ref<(MemberName | null)[]>(Array(SEATS_CARD.length).fill(null));
 
     const reset = () => {
         sceneStep.value = SceneStep.Intro;
         playerStep.value = MemberStep.Ready;
-        aniStep.value = ANI_STEP.APPEAR;
         goingSeatIndex.value = -1;
         currentPlayerNameOrNull.value = null;
         cardOrNull.value = null;
-        initPlayerPosition();
         seats.value.fill(null);
     };
 
     const closeCardLayer = () => {
         cardOrNull.value = null;
     };
-    const startGame = (view: '3d' | '2d' = '3d') => {
-        mode.value = view;
+    const startGame = () => {
         sceneStep.value = SceneStep.Office;
     };
 
@@ -90,20 +73,12 @@ export const useSceneStore = defineStore('scene', () => {
         playerStep.value = MemberStep.Ready;
         currentPlayerNameOrNull.value = null;
         goingSeatIndex.value = -1;
-        initPlayerPosition();
-        aniStep.value = ANI_STEP.APPEAR;
-    };
-
-    const initPlayerPosition = () => {
-        currentPlayerPosition.value.x = 220;
-        currentPlayerPosition.value.y = 0;
     };
 
     const seatsFull = computed(() => !seats.value.includes(null));
 
     return {
         sceneStep,
-        mode,
         startGame,
         seats,
         seatsFull,
@@ -112,9 +87,7 @@ export const useSceneStore = defineStore('scene', () => {
         cardOrNull,
         seatDown,
         playerStep,
-        aniStep,
         currentPlayerNameOrNull,
-        currentPlayerPosition,
         confirmAndNext,
         closeCardLayer,
         reset

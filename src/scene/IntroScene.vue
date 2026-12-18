@@ -10,10 +10,7 @@
             <button class="round-button" @click="startGame()">
                 <span>시작하기</span> <small>3D</small>
             </button>
-            <div class="extra">
-                <a href="#office">3D 사무실 둘러보기 <span aria-hidden="true">↗</span></a>
-                <button @click="startGame('2d')">2D로 시작</button>
-            </div>
+            <a href="#office">3D 사무실 둘러보기 <span aria-hidden="true">↗</span></a>
         </div>
         <img src="/etc/flower.svg" style="position: absolute; bottom: 10%; left: 150px" />
         <img src="/etc/lego.svg" style="position: absolute; top: 8%; left: 350px" />
@@ -56,27 +53,14 @@ const { startGame } = useSceneStore();
             margin-bottom: 56px;
         }
 
-        button {
-            font: inherit;
-            cursor: pointer;
-            background: transparent;
-            border: none;
-        }
-        .extra {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 24px;
-            margin-top: 22px;
+        a {
+            display: block;
+            width: fit-content;
+            margin: 22px auto 0;
             font-size: 16px;
-            a {
-                text-decoration: none;
-                color: #f1d59c;
-            }
-            button {
-                color: #ddd;
-            }
-            :is(a, button):hover {
+            text-decoration: none;
+            color: #f1d59c;
+            &:hover {
                 text-decoration: underline;
             }
         }
@@ -90,6 +74,8 @@ const { startGame } = useSceneStore();
             margin-left: 8px;
         }
         .round-button {
+            font: inherit;
+            background: transparent;
             cursor: pointer;
             margin-top: 12px;
             width: min(380px, 88vw);

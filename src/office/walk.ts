@@ -18,7 +18,7 @@ const { smoothstep, clamp } = MathUtils;
 
 export function createWalk(seat: Seat) {
     const path = routeTo(seat);
-    // At 01 the desk starts just beyond the narrow gap at the door. Thread
+    // The top-left desk starts just beyond the narrow gap at the door. Thread
     // through it diagonally instead of reversing for the 15 cm dogleg.
     if (seat.id === 0) {
         path[path.length - 4]![1] = seat.chair[1];

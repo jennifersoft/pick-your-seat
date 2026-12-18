@@ -51,7 +51,7 @@ export function createSeatChart(assignments: readonly (MemberName | null)[]) {
     box(364, 571, 144, 41, 8, '#dbe8e9');
     text('생수대', 436, 592, 18, '#44626a');
 
-    // 01–06 on the left, 07–12 on the right, 13 below the meeting table.
+    // Place each name by physical seat, independent of its display number.
     for (const { id, chair } of seats) {
         const name = assignments[id];
         if (!name) throw new Error(`${seatNumber(id)}번 좌석이 비어 있습니다.`);

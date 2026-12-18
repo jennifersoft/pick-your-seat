@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 
+// Physical IDs run down the left column, down the right column, then to the printer.
+const seatNumbers = ['13', '12', '11', '10', '09', '08', '01', '02', '03', '04', '05', '06', '07'];
 const cards = [
     'independent',
     'season',
@@ -88,7 +90,7 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 오프라인 좌
     await expect(page.getByText('2D로 시작')).toHaveCount(0);
     await start.click();
     await expect(canvas).toBeVisible();
-    await expect(page.locator('[data-seat]')).toHaveCount(13);
+    await expect(page.locator('[data-seat]')).toHaveText(seatNumbers);
     await expect(members).toHaveCount(13);
     await expect(members.first()).toBeEnabled();
     const names = await members.evaluateAll((items) =>
@@ -121,14 +123,16 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 오프라인 좌
         await expect(card.locator('img')).toHaveAttribute('src', './card/' + cards[id] + '.svg');
         await card.click();
         await expect(pin).toBeVisible();
-        await expect(page.locator('.member-action')).toContainText(
-            String(id + 1).padStart(2, '0') + '번'
-        );
+        const number = seatNumbers[id] + '번';
+        await expect(page.locator('.member-action strong')).toHaveText(number);
         await expect(button('게임 다시하기')).toHaveCount(0);
         // An open game must still export its results after a new deployment removes old assets.
         if (i === 12) await page.context().setOffline(true);
         await button(i === 12 ? '결과 보기' : '다음 멤버').click();
-        if (i < 12) await expect(member).toBeDisabled();
+        if (i < 12) {
+            await expect(member).toBeDisabled();
+            await expect(member).toContainText(number);
+        }
         if (i === 5) await button('평면').click();
     }
     await page.clock.resume();

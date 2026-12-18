@@ -53,12 +53,6 @@ function endWall(kit: Kit, p: Group, rear: boolean) {
         cylinder(p, black, x + 0.91, 0.516, 0.2, 0.032, 0.11);
         box(p, black, x + 0.88, 0.565, 0.2, 0.16, 0.03, 0.05);
         box(p, white, x + 0.91, 0.26, 0.315, 0.11, 0.16, 0.009);
-        box(p, frame, 2.27, 1.21, 0.034, 1.4, 0.97, 0.066);
-        box(p, 0xeef2ee, 2.27, 1.21, 0.074, 1.38, 0.95, 0.016);
-        for (const dx of [-0.64, 0.64])
-            for (const dy of [-0.427, 0.427])
-                cylinder(p, white, 2.27 + dx, 1.21 + dy, 0.091, 0.021, 0.021).rotation.x =
-                    Math.PI / 2;
         kit.cable(p, black, 0.012, [
             [x + 0.893, 0.537, 0.194],
             [x + 0.762, 0.488, 0.193],

@@ -39,7 +39,7 @@ it.each(seats)('좌석 ID $id 입장부터 착석까지 연속적으로 움직�
     expect(sample(duration + 1000)).toEqual(end);
 });
 
-it('01번의 좁은 출입구에서 책상과 칸막이 모서리를 비켜 간다', () => {
+it('왼쪽 맨 위 좌석의 좁은 출입구에서 책상과 칸막이 모서리를 비켜 간다', () => {
     const seat = seats[0]!;
     const { sample, duration } = createWalk(seat);
     const [x, z] = seat.desk;

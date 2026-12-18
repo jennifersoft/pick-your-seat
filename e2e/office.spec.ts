@@ -22,9 +22,11 @@ test('사무실 시점, 13개 좌석, 창가·뒤편·중앙 이동과 게임 �
     const canvas = page.locator('.tour canvas');
     // A slow WebGL renderer must not advance the walk while screenshots are captured.
     await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000));
-    for (const n of ['09', '06', '01', '13']) {
+    for (const n of ['03', '08', '13', '07']) {
         const seat = button(n + '번 자리');
+        await expect(seat).toHaveText(n);
         await seat.click();
+        await expect(page.locator('.destination strong')).toHaveText(n + '번');
         await button('입구에서 걷기').click();
         await expect(button('이동 중')).toBeDisabled();
         await expect(canvas).toHaveAttribute('data-walker', 'david');
@@ -47,8 +49,8 @@ test('사무실 시점, 13개 좌석, 창가·뒤편·중앙 이동과 게임 �
     await button('자리 선택 취소').click();
     await expect(canvas).not.toHaveAttribute('data-walker');
     await page.clock.fastForward(7000);
-    await expect(button('13번 자리')).toHaveText('13');
-    await button('13번 자리').click();
+    await expect(button('07번 자리')).toHaveText('07');
+    await button('07번 자리').click();
     await button('입구에서 걷기').click();
     await expect(canvas).toHaveAttribute('data-walker', 'david');
     await page.getByRole('link', { name: '시작 화면으로' }).click();

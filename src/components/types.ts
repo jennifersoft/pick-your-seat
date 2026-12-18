@@ -43,6 +43,10 @@ export function memberLabel(name: MemberName) {
     return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
-export function seatNumber(index: number) {
-    return String(index + 1).padStart(2, '0');
+// Physical IDs run top to bottom on the left, then the right, then the printer desk.
+// Keep them stable for the walk routes, assignments and event cards.
+const seatNumbers = ['13', '12', '11', '10', '09', '08', '01', '02', '03', '04', '05', '06', '07'];
+
+export function seatNumber(id: number) {
+    return seatNumbers[id]!;
 }

@@ -113,14 +113,32 @@ export function createViewer(
     let focus: { target: Vector3; origin: Vector3; zoom: number; start: number } | undefined;
 
     const projected = new Vector3();
-    function anchor(el: HTMLElement, pos: Vector3) {
-        projected.copy(pos).project(camera);
-        const x = ((projected.x + 1) * width) / 2;
-        const y = ((1 - projected.y) * height) / 2;
-        el.style.left = x + 'px';
-        el.style.top = y + 'px';
-    }
     const labels = seats.map((s) => new Vector3(s.chair[0], 1.22, s.chair[1]));
+    function anchorPins() {
+        const positions = pins.map((el, i) => {
+            projected.copy(labels[i]!).project(map);
+            const x = ((projected.x + 1) * width) / 2;
+            const y = ((1 - projected.y) * height) / 2;
+            const bounds = el.getBoundingClientRect();
+            return { el, x, y, width: bounds.width, height: bounds.height };
+        });
+
+        // The isometric rows are close together on small screens. Lift overlapping
+        // labels by at most their height so they stay near their own seats.
+        positions.sort((a, b) => b.y - a.y);
+        positions.forEach((pin, i) => {
+            const limit = pin.y - pin.height;
+            for (let j = 0; j < i; j++) {
+                const below = positions[j]!;
+                if (Math.abs(pin.x - below.x) < (pin.width + below.width) / 2) {
+                    pin.y = Math.max(limit, Math.min(pin.y, below.y - below.height - 2));
+                }
+            }
+            pin.el.style.left = pin.x + 'px';
+            pin.el.style.top = pin.y + 'px';
+        });
+    }
+
     function frameMap(x: number, z: number, zoom: number) {
         map.position.x += x - orbit.target.x;
         map.position.z += z - orbit.target.z;
@@ -162,7 +180,7 @@ export function createViewer(
         if (focus) {
             const t = MathUtils.smoothstep(now - focus.start, 0, 520);
             const { x, z } = projected.lerpVectors(focus.origin, focus.target, t);
-            frameMap(x, z, MathUtils.lerp(focus.zoom, 1.32, t));
+            frameMap(x, z, MathUtils.lerp(focus.zoom, view === 'overview' ? 1 : 1.32, t));
             if (t === 1) {
                 focus = undefined;
                 orbit.enabled = true;
@@ -174,7 +192,7 @@ export function createViewer(
             model.right.visible = dir.x > 0.06;
             model.front.visible = dir.z < -0.06;
             model.rear.visible = dir.z > 0.06;
-            if (!trip || !game) pins.forEach((pin, i) => anchor(pin, labels[i]!));
+            if (!trip || !game) anchorPins();
         }
         if (dirty || trip) {
             renderer.render(scene, camera);
@@ -246,8 +264,14 @@ export function createViewer(
             eye.zoom = 1;
         } else {
             camera = map;
-            orbit.target.set(0, next === 'plan' ? 0 : 0.66, 0);
-            map.position.fromArray(next === 'plan' ? [0, 27, 0.003] : [10, 22, 18]);
+            if (next === 'plan') {
+                orbit.target.set(0, 0, 0);
+                map.position.set(0, 27, 0.003);
+            } else {
+                // Equal offsets from the target give X, Y and Z the same projected scale.
+                orbit.target.set(0, 1.1, 0);
+                map.position.copy(orbit.target).addScalar(18);
+            }
             map.zoom = 1;
             orbit.update();
         }
@@ -315,7 +339,8 @@ export function createViewer(
             if (reduceMotion.matches) orbit.enabled = true;
             else
                 focus = {
-                    target: new Vector3(x * 0.52, 0, z * 0.52),
+                    target:
+                        view === 'overview' ? new Vector3() : new Vector3(x * 0.52, 0, z * 0.52),
                     origin: orbit.target.clone(),
                     zoom: map.zoom,
                     start: performance.now()
@@ -375,6 +400,7 @@ export function createViewer(
     canvas.addEventListener('wheel', wheel, { passive: false });
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
+    pins.forEach((pin) => observer.observe(pin));
     switchView('overview');
 
     return {

@@ -29,6 +29,40 @@ async function checkDownload(page: Page) {
     expect(png.length).toBeGreaterThan(20_000);
 }
 
+test('입체 시점은 출입문과 생수대 쪽 폭이 같고 회전 후에도 등각 구도로 초기화된다', async ({
+    page
+}) => {
+    await page.goto('./');
+    await page.getByRole('button', { name: '시작하기' }).click();
+    const pins = page.locator('.game-board [data-seat]');
+    await expect(pins.first()).toBeVisible();
+
+    // The four chairs form a rectangle. Its sides should project at ±30°.
+    const corners = () =>
+        pins.evaluateAll((items) =>
+            [1, 7, 4, 10].map((id) => {
+                const { left, width, bottom } = items[id].getBoundingClientRect();
+                return { x: left + width / 2, y: bottom };
+            })
+        );
+    const initial = await corners();
+    const [a, b, c, d] = initial;
+    const slope = Math.tan(Math.PI / 6);
+    expect((b.y - a.y) / (b.x - a.x)).toBeCloseTo(slope, 3);
+    expect((c.y - a.y) / (c.x - a.x)).toBeCloseTo(-slope, 3);
+    expect(d.x - c.x).toBeCloseTo(b.x - a.x, 1);
+    expect(d.y - c.y).toBeCloseTo(b.y - a.y, 1);
+
+    const canvas = page.locator('.game-board canvas');
+    await canvas.dragTo(canvas, {
+        sourcePosition: { x: 300, y: 300 },
+        targetPosition: { x: 420, y: 340 }
+    });
+    await expect.poll(corners).not.toEqual(initial);
+    await page.getByRole('button', { name: '시점 초기화' }).click();
+    await expect.poll(corners).toEqual(initial);
+});
+
 test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 좌석표 저장과 재시작', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));

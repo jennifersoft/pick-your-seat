@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "homepage": "https://kaidu1982.github.io/pick-your-seat/",
+  "homepage": "https://jennifersoft.github.io/pick-your-seat/",
   "engines": {
     "node": "^26.0.0",
     "npm": "^11.0.0"

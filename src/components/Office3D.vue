@@ -55,12 +55,7 @@ watch(playerStep, (step) => {
 
 <template>
     <section class="game-board" aria-label="3D 사무실">
-        <canvas
-            data-html2canvas-ignore
-            ref="room"
-            aria-label="3D 좌석 배치도"
-            @webglcontextlost="emit('unavailable')"
-        />
+        <canvas ref="room" aria-label="3D 좌석 배치도" @webglcontextlost="emit('unavailable')" />
         <div ref="pins">
             <div
                 v-for="{ id, name } in places"

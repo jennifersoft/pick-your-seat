@@ -6,8 +6,7 @@ import MemberList from './MemberList.vue';
 import MemberAction from './MemberAction.vue';
 import FinishModal from './FinishModal.vue';
 
-defineProps<{ disabled: boolean; saving: boolean; saveError: boolean }>();
-defineEmits<{ saveImage: [] }>();
+defineProps<{ disabled: boolean }>();
 const store = useSceneStore();
 const seated = computed(() => store.seats.filter(Boolean).length);
 const ready = computed(() => store.playerStep === MemberStep.Ready);
@@ -34,12 +33,7 @@ const ready = computed(() => store.playerStep === MemberStep.Ready);
             </div>
             <progress aria-label="착석한 인원" :value="seated" :max="NAMES.length" />
         </header>
-        <FinishModal
-            v-if="ready && store.seatsFull"
-            :saving="saving"
-            :save-error="saveError"
-            @save-image="$emit('saveImage')"
-        />
+        <FinishModal v-if="ready && store.seatsFull" />
         <MemberList v-else-if="ready" :disabled="disabled" />
         <MemberAction v-else :disabled="disabled" />
     </aside>
@@ -125,7 +119,7 @@ progress::-moz-progress-bar {
 .member-wrapper :deep(button:disabled) {
     cursor: default;
 }
-.member-wrapper :deep(.primary:enabled:hover) {
+.member-wrapper :deep(.primary:not(:disabled):hover) {
     background: #ffdb96;
 }
 .member-wrapper :deep(.secondary:enabled:hover) {

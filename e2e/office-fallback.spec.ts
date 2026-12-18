@@ -10,7 +10,7 @@ test('WebGL 미지원 환경에서 안내를 확인하고 시작 화면으로 �
     await expect(page.getByRole('alert')).toContainText('WebGL 2');
     await page.getByRole('button', { name: '다시 시도' }).click();
     await expect(page.getByRole('alert')).toContainText('WebGL 2');
-    await expect(page.locator('.game-board, .seats-n-loads')).toHaveCount(0);
+    await expect(page.locator('.game-board')).toHaveCount(0);
     await expect(page.locator('.member-item:disabled')).toHaveCount(13);
     await page.getByRole('button', { name: '시작 화면으로' }).click();
     await expect(start).toBeVisible();

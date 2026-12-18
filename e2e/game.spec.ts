@@ -18,8 +18,10 @@ const cards = [
 ];
 
 async function checkDownload(page: Page) {
+    const link = page.getByRole('link', { name: '이미지 내려받기' });
+    await expect(link).toHaveAttribute('href', /^data:image\/png;base64,/);
     const pendingDownload = page.waitForEvent('download');
-    await page.getByRole('button', { name: '이미지 내려받기' }).click();
+    await link.click();
     const download = await pendingDownload;
     expect(download.suggestedFilename()).toBe('jennifer-rnd-seats.png');
     const png = await readFile(await download.path());
@@ -27,6 +29,10 @@ async function checkDownload(page: Page) {
     expect(png.readUInt32BE(16)).toBe(872);
     expect(png.readUInt32BE(20)).toBe(672);
     expect(png.length).toBeGreaterThan(20_000);
+    const preview = page.getByAltText('좌석 배치도 미리보기');
+    expect(await preview.getAttribute('src')).toBe(
+        'data:image/png;base64,' + png.toString('base64')
+    );
 }
 
 test('입체 시점은 출입문과 생수대 쪽 폭이 같고 회전 후에도 등각 구도로 초기화된다', async ({
@@ -63,7 +69,9 @@ test('입체 시점은 출입문과 생수대 쪽 폭이 같고 회전 후에도
     await expect.poll(corners).toEqual(initial);
 });
 
-test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 좌석표 저장과 재시작', async ({ page }) => {
+test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 오프라인 좌석표 저장과 재시작', async ({
+    page
+}) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('response', (response) => {
@@ -86,7 +94,7 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 좌석표 저장
     const names = await members.evaluateAll((items) =>
         items.map((item) => item.getAttribute('data-name')!)
     );
-    const assigned = new Map<number, string>();
+    const assigned = new Set<number>();
     await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000));
     for (const [i, name] of names.entries()) {
         const member = page.locator(`button[data-name="${name}"]`);
@@ -107,7 +115,7 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 좌석표 저장
         await expect(pin).toHaveClass(/arrived/);
         const id = Number(await pin.getAttribute('data-seat'));
         expect(assigned.has(id)).toBe(false);
-        assigned.set(id, name);
+        assigned.add(id);
         await page.clock.fastForward(1100);
         const card = button('카드 확인');
         await expect(card.locator('img')).toHaveAttribute('src', './card/' + cards[id] + '.svg');
@@ -117,6 +125,8 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 좌석표 저장
             String(id + 1).padStart(2, '0') + '번'
         );
         await expect(button('게임 다시하기')).toHaveCount(0);
+        // An open game must still export its results after a new deployment removes old assets.
+        if (i === 12) await page.context().setOffline(true);
         await button(i === 12 ? '결과 보기' : '다음 멤버').click();
         if (i < 12) await expect(member).toBeDisabled();
         if (i === 5) await button('평면').click();
@@ -150,13 +160,8 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 좌석표 저장
             }, compact)
         )
         .toBe(13);
-    const chart = page.locator('.seats-n-loads img');
-    for (const [id, name] of assigned) {
-        // DOM order is left row, central desk, right row.
-        const position = id < 6 ? id : id === 12 ? 6 : id + 1;
-        await expect(chart.nth(position)).toHaveAttribute('src', new RegExp('/seat/' + name + '_'));
-    }
     await checkDownload(page);
+    await page.context().setOffline(false);
     await button('게임 다시하기').click();
     await expect(start).toBeVisible();
     await page.clock.fastForward(1000);
@@ -195,7 +200,6 @@ test('모바일에서 3D 재시도 시 착석한 멤버와 이동 중인 멤버�
     await canvas.dispatchEvent('webglcontextlost');
     await expect(page.getByRole('alert')).toContainText('WebGL 2');
     await expect(canvas).toHaveCount(0);
-    await expect(page.locator('.seats-n-loads')).toHaveCount(0);
     await button('다시 시도').click();
     await expect(canvas).toHaveAttribute('data-walker', 'david');
     await expect(yoha).toHaveAttribute('data-seat', id!);

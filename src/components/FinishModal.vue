@@ -1,11 +1,20 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted } from 'vue';
+import { onMounted, onUnmounted, ref } from 'vue';
 import { playSound } from '@/audio';
+import { createSeatChart } from '@/office/seatChart';
 import { useSceneStore } from '@/stores/scene';
 
-defineProps<{ saving: boolean; saveError: boolean }>();
-defineEmits<{ saveImage: [] }>();
-const { reset } = useSceneStore();
+const store = useSceneStore();
+const chart = ref('');
+function prepareChart() {
+    try {
+        chart.value = createSeatChart(store.seats);
+    } catch (cause) {
+        console.error('좌석표 생성 실패', cause);
+    }
+}
+prepareChart();
+
 const sound = new Audio('./sound/applause-clapping.wav');
 onMounted(() => void playSound(sound));
 onUnmounted(() => sound.pause());
@@ -13,13 +22,16 @@ onUnmounted(() => sound.pause());
 
 <template>
     <section class="finish">
-        <img src="/etc/clap.svg" alt="" />
         <h3>모두 자리를 찾으셨네요.</h3>
-        <button class="primary" :disabled="saving" @click="$emit('saveImage')">
-            {{ saving ? '저장 중…' : '이미지 내려받기' }}
-        </button>
-        <p v-if="saveError" role="alert">저장하지 못했어요. 다시 시도해 주세요.</p>
-        <button class="secondary" :disabled="saving" @click="reset">게임 다시하기</button>
+        <template v-if="chart">
+            <img :src="chart" alt="좌석 배치도 미리보기" />
+            <a class="primary" :href="chart" download="jennifer-rnd-seats.png">이미지 내려받기</a>
+        </template>
+        <template v-else>
+            <p role="alert">좌석표를 만들지 못했어요.</p>
+            <button class="primary" @click="prepareChart">다시 시도</button>
+        </template>
+        <button class="secondary" @click="store.reset">게임 다시하기</button>
     </section>
 </template>
 
@@ -34,13 +46,20 @@ onUnmounted(() => sound.pause());
     text-align: center;
 }
 img {
-    width: min(55cqw, 26cqh);
+    width: min(100%, 48cqh);
+    border-radius: 10px;
+    margin-bottom: 10px;
+}
+a {
+    display: grid;
+    place-items: center;
+    text-decoration: none;
 }
 h3 {
     font-size: 21px;
     font-weight: 700;
     word-break: keep-all;
-    margin: 20px 0 30px;
+    margin-bottom: 10px;
 }
 p {
     font-size: 14px;
@@ -72,7 +91,7 @@ p {
     h3 {
         width: 100%;
     }
-    .finish button {
+    .finish :is(button, a) {
         width: calc(50% - 5px) !important;
         font-size: 13px !important;
         padding: 8px 0 !important;

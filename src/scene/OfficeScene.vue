@@ -1,34 +1,16 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, useTemplateRef, watch } from 'vue';
+import { onUnmounted, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { playSound } from '@/audio';
 import { MemberStep } from '@/components/types';
 import { useSceneStore } from '@/stores/scene';
 import MemberWrapper from '@/components/MemberWrapper.vue';
-import SeatChart from '@/components/SeatChart.vue';
 import CardLayer from '@/components/CardLayer.vue';
 import Office3D from '@/components/Office3D.vue';
 
 const store = useSceneStore();
-const { cardOrNull, seatsFull, currentPlayerNameOrNull, playerStep } = storeToRefs(store);
+const { cardOrNull, currentPlayerNameOrNull, playerStep } = storeToRefs(store);
 const room = ref<'loading' | 'ready' | 'error'>('loading');
-const finished = computed(() => seatsFull.value && !currentPlayerNameOrNull.value);
-const seatPlan = useTemplateRef('seatPlan');
-const saving = ref(false);
-const saveError = ref(false);
-async function saveImage() {
-    if (!seatPlan.value || saving.value) return;
-    saving.value = true;
-    saveError.value = false;
-    try {
-        await seatPlan.value.saveImage();
-    } catch (cause) {
-        console.error('좌석표 저장 실패', cause);
-        saveError.value = true;
-    } finally {
-        saving.value = false;
-    }
-}
 
 function leave() {
     if (store.seats.some(Boolean) || currentPlayerNameOrNull.value) {
@@ -53,12 +35,7 @@ onUnmounted(() => music.pause());
     <main class="office" :inert="!!cardOrNull">
         <div class="stage">
             <header>
-                <button
-                    aria-label="시작 화면으로"
-                    title="시작 화면으로"
-                    :disabled="saving"
-                    @click="leave"
-                >
+                <button aria-label="시작 화면으로" title="시작 화면으로" @click="leave">
                     <svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7" /></svg>
                 </button>
                 <h1 v-show="playerStep !== MemberStep.Finding">R&amp;D CENTER <small>3F</small></h1>
@@ -70,16 +47,8 @@ onUnmounted(() => music.pause());
             </div>
             <Office3D v-else @ready="room = 'ready'" @unavailable="room = 'error'" />
             <p v-if="room === 'loading'" class="message" role="status">사무실을 준비하고 있어요…</p>
-            <div v-if="finished" class="snapshot" aria-hidden="true">
-                <SeatChart ref="seatPlan" />
-            </div>
         </div>
-        <MemberWrapper
-            :disabled="room !== 'ready'"
-            :saving="saving"
-            :save-error="saveError"
-            @save-image="saveImage"
-        />
+        <MemberWrapper :disabled="room !== 'ready'" />
     </main>
     <CardLayer v-if="cardOrNull" :card="cardOrNull" :delay="800" />
 </template>
@@ -174,12 +143,6 @@ svg {
 }
 .message button:hover {
     background: #454641;
-}
-.snapshot {
-    position: fixed;
-    inset: 0 auto auto -10000px;
-    width: 872px;
-    height: 672px;
 }
 @media (max-width: 890px), (max-height: 575px) {
     .office {

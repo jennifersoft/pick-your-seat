@@ -37,8 +37,8 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 좌석표 저장
     });
     await page.clock.install();
     await page.goto('./');
-    const start = page.getByText('시작하기', { exact: true });
     const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const start = button('시작하기');
     const members = page.locator('.member-item');
     const seated = page.locator('[data-seat][data-member]');
     const canvas = page.locator('.game-board canvas');

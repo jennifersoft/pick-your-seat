@@ -7,9 +7,7 @@
                 <div>이번엔 어떤 자리에 앉게 될까요?</div>
             </div>
 
-            <button class="round-button" @click="startGame()">
-                <span>시작하기</span> <small>3D</small>
-            </button>
+            <button class="round-button" @click="startGame()">시작하기</button>
             <a href="#office">3D 사무실 둘러보기 <span aria-hidden="true">↗</span></a>
         </div>
         <img src="/etc/flower.svg" style="position: absolute; bottom: 10%; left: 150px" />
@@ -63,15 +61,6 @@ const { startGame } = useSceneStore();
             &:hover {
                 text-decoration: underline;
             }
-        }
-        small {
-            border-radius: 6px;
-            font-size: 13px;
-            font-weight: 700;
-            color: #141414;
-            background: #f1d59c;
-            padding: 2px 5px;
-            margin-left: 8px;
         }
         .round-button {
             font: inherit;

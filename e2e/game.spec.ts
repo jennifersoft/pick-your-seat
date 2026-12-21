@@ -223,14 +223,18 @@ test('작은 화면의 멤버 패널은 동작 줄이기를 따르고 3D 연결�
 
 test('모바일에서 3D 재시도 시 착석한 멤버와 이동 중인 멤버의 자리를 유지한다', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.clock.install();
     await page.goto('./#office');
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     const canvas = page.locator('.game-board canvas');
     const yoha = page.locator('.pin[data-member="yoha"]');
     await button('게임 시작').click();
     await expect(canvas).toBeVisible();
+    // A slow renderer must not finish a walk while the retry and skip controls are checked.
+    await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000));
     await page.locator('[data-name="yoha"]').click();
     await button('이동 건너뛰기').click();
+    await page.clock.fastForward(1100);
     await button('카드 확인').click();
     await checkCharacter(page, 'yoha');
     const id = await yoha.getAttribute('data-seat');
@@ -246,14 +250,17 @@ test('모바일에서 3D 재시도 시 착석한 멤버와 이동 중인 멤버�
         }
     });
     await expect(canvas).toHaveAttribute('data-walker', 'david');
+    await page.clock.fastForward(500);
     await canvas.dispatchEvent('webglcontextlost');
     await expect(page.getByRole('alert')).toContainText('WebGL 2');
     await expect(canvas).toHaveCount(0);
     await button('다시 시도').click();
     await expect(canvas).toHaveAttribute('data-walker', 'david');
+    await page.clock.fastForward(500);
     await checkCharacter(page, 'david');
     await expect(yoha).toHaveAttribute('data-seat', id!);
     await button('이동 건너뛰기').click();
+    await page.clock.fastForward(1100);
     await button('카드 확인').click();
     await button('다음 멤버').click();
     await expect(yoha).toBeVisible();

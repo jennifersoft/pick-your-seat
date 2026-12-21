@@ -1,6 +1,6 @@
 import type { Group } from 'three';
 import type { MemberName } from '@/components/types';
-import { group, type Kit } from './model';
+import { group, type ShapeKit } from './model';
 
 const skin = 0xffceb2;
 const ink = 0x211a31;
@@ -39,7 +39,7 @@ export function outfit(name: MemberName) {
     return { shirt, sleeve, forearm, pants, shoes: ink, skin };
 }
 
-export function dressTorso(torso: Group, kit: Kit, name: MemberName) {
+export function dressTorso(torso: Group, kit: ShapeKit, name: MemberName) {
     const { box, oval, ring } = kit;
     const trim = name === 'taylor' ? gold : name === 'david' ? 0x373441 : clothes[name].shirt;
     oval(torso, trim, 0, 0.503, 0, 0.141, 0.054, 0.117);
@@ -108,7 +108,7 @@ export function dressTorso(torso: Group, kit: Kit, name: MemberName) {
     }
 }
 
-function hairstyle(head: Group, kit: Kit, name: MemberName) {
+function hairstyle(head: Group, kit: ShapeKit, name: MemberName) {
     const { oval } = kit;
     if (name === 'potato') {
         // The golden hood wraps around the face, leaving the glasses in front.
@@ -182,7 +182,7 @@ function hairstyle(head: Group, kit: Kit, name: MemberName) {
     }
 }
 
-export function createHead(torso: Group, kit: Kit, name: MemberName) {
+export function createHead(torso: Group, kit: ShapeKit, name: MemberName) {
     const head = group(torso, 0, 0.703, -0.007);
     const { oval, box, ring } = kit;
     const glasses = name === 'alvin' || name === 'potato' || name === 'taylor';

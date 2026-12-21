@@ -35,7 +35,7 @@ const ready = computed(() => store.playerStep === MemberStep.Ready);
         </header>
         <FinishModal v-if="ready && store.seatsFull" />
         <MemberList v-else-if="ready" :disabled="disabled" />
-        <MemberAction v-else :disabled="disabled" />
+        <MemberAction v-show="!ready" :disabled="disabled" />
     </aside>
 </template>
 

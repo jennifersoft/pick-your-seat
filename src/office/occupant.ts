@@ -1,7 +1,7 @@
 import { MathUtils, Vector3, type Group, type Mesh, type Scene } from 'three';
 import type { MemberName } from '@/components/types';
 import { createHead, dressTorso, outfit } from './appearance';
-import { group, type Kit } from './model';
+import { group, type ShapeKit } from './model';
 import type { WalkPose } from './walk';
 
 const up = new Vector3(0, 1, 0);
@@ -22,7 +22,7 @@ function link(mesh: Mesh, leg = false) {
     };
 }
 
-function createSide(root: Group, kit: Kit, colors: ReturnType<typeof outfit>, side: number) {
+function createSide(root: Group, kit: ShapeKit, colors: ReturnType<typeof outfit>, side: number) {
     const { oval, box, cylinder } = kit;
     const { shoes, pants, sleeve, forearm, skin } = colors;
     const foot = group(root);
@@ -71,6 +71,10 @@ function createSide(root: Group, kit: Kit, colors: ReturnType<typeof outfit>, si
                 0.102 * Math.sin(Math.PI * slide),
             reach * strength - 0.375 * settle - 0.135 * turn
         );
+        placeLeg(lift, -0.63 * lift * (1 - air), settle);
+    }
+
+    function placeLeg(lift: number, pitch: number, settle: number) {
         // Solve the isosceles hip–knee–ankle triangle, bending towards local -Z.
         axis.subVectors(ankle, hip);
         bend.set(0, -axis.z, axis.y).normalize();
@@ -78,19 +82,23 @@ function createSide(root: Group, kit: Kit, colors: ReturnType<typeof outfit>, si
         knee.position.copy(hip).lerp(ankle, 0.5).addScaledVector(bend, offset);
         thigh(hip, knee.position);
         calf(knee.position, ankle);
-        foot.rotation.x = -0.63 * lift * (1 - air);
+        foot.rotation.x = pitch;
         foot.position.copy(ankle);
         foot.position.y -= 0.055 + 0.19 * Math.sin(foot.rotation.x);
         shade.position.set(ankle.x, 0, ankle.z);
         shade.scale.setScalar((1 - lift * 0.55) * (1 - 0.58 * settle));
     }
 
-    function moveArm(torso: Group, phase: number, pose: WalkPose, wrist: number) {
-        const swing = -Math.sin(phase + 0.23) * side * pose.strength;
-        const a = shoulder.position
+    function placeShoulder(torso: Group) {
+        return shoulder.position
             .set(side * 0.19, 0.43, -0.015)
             .applyEuler(torso.rotation)
             .add(torso.position);
+    }
+
+    function moveArm(torso: Group, phase: number, pose: WalkPose, wrist: number) {
+        const swing = -Math.sin(phase + 0.23) * side * pose.strength;
+        const a = placeShoulder(torso);
         const b = elbow.position.set(
             side * 0.248,
             a.y - 0.259 + 0.049 * Math.abs(swing),
@@ -109,12 +117,37 @@ function createSide(root: Group, kit: Kit, colors: ReturnType<typeof outfit>, si
         upper(a, b);
         lower(b, c);
     }
-    return { moveLeg, moveArm };
+
+    function stand(torso: Group, height: number, waving: boolean, swing: number) {
+        hip.y = height;
+        ankle.set(side * 0.137, 0.078, side * 0.065);
+        foot.rotation.y = -side * 0.13;
+        placeLeg(0, 0, 0);
+        const a = placeShoulder(torso);
+        const b = elbow.position;
+        const c = hand.position;
+        if (side === 1 && waving) {
+            // Pivot the forearm about the raised elbow, keeping the hand clear of the face.
+            const angle = 0.1 + 0.42 * swing;
+            b.set(a.x + 0.253, a.y + 0.012 + 0.015 * swing, a.z - 0.102);
+            c.set(b.x + 0.26 * Math.sin(angle), b.y + 0.26 * Math.cos(angle), b.z - 0.075);
+            hand.rotation.z = -angle;
+            hand.scale.set(0.061, 0.088, 0.051);
+        } else {
+            b.set(a.x + side * 0.087, a.y - 0.265, a.z + 0.033);
+            c.set(side * 0.268, b.y - 0.248, b.z - 0.114);
+            hand.rotation.z = 0;
+            hand.scale.set(0.068, 0.067, 0.084);
+        }
+        upper(a, b);
+        lower(b, c);
+    }
+    return { moveLeg, moveArm, stand };
 }
 
 // Keep the joints live until the final pose. The viewer can then batch this
 // same figure with kit.bake, including when a player skips the whole walk.
-export function createOccupant(scene: Scene, kit: Kit, name: MemberName) {
+export function createOccupant(scene: Scene, kit: ShapeKit, name: MemberName) {
     const root = group(scene);
     const torso = group(root);
     const colors = outfit(name);
@@ -153,5 +186,17 @@ export function createOccupant(scene: Scene, kit: Kit, name: MemberName) {
             side.moveArm(torso, phase, state, seatId === 12 ? 0.887 : 0.842);
         }
     }
-    return { root, pose };
+    // Portraits use the same body and clothes, viewed from a fixed three-quarter angle.
+    function greet(waving: boolean, seconds: number) {
+        const swing = Math.sin(seconds * 8);
+        const sway = waving ? Math.sin(seconds * 4) : 0;
+        const height = 0.94;
+        root.rotation.y = -0.32;
+        torso.position.y = height - 0.015;
+        hips.position.y = height - 0.006;
+        torso.rotation.set(-0.03, 0.03 * sway, waving ? -0.045 + 0.022 * sway : 0.018);
+        head.rotation.set(0.11 + 0.027 * sway, 0.18, 0.055 - 0.033 * sway);
+        for (const side of sides) side.stand(torso, height, waving, swing);
+    }
+    return { root, pose, greet };
 }

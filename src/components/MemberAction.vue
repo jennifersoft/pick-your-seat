@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onUnmounted, ref, useTemplateRef, watchPostEffect } from 'vue';
 import { storeToRefs } from 'pinia';
 import { memberLabel, MemberStep, seatNumber } from './types';
 import { useSceneStore } from '@/stores/scene';
+import type { createPortrait } from '@/office/portrait';
 
-defineProps<{ disabled: boolean }>();
+const props = defineProps<{ disabled: boolean }>();
 const store = useSceneStore();
 const {
     currentPlayerNameOrNull: player,
@@ -14,15 +15,57 @@ const {
     cardOrNull
 } = storeToRefs(store);
 const finding = computed(() => playerStep.value === MemberStep.Finding);
+const canvas = useTemplateRef('canvas');
+const unavailable = ref(false);
+let portrait: ReturnType<typeof createPortrait> | undefined;
+
+function release() {
+    portrait?.dispose();
+    portrait = undefined;
+}
+
+watchPostEffect(async (onCleanup) => {
+    const name = player.value;
+    const wave = finding.value && !props.disabled;
+    if (unavailable.value) return;
+    if (!portrait && name) {
+        let cancelled = false;
+        onCleanup(() => {
+            cancelled = true;
+        });
+        try {
+            const { createPortrait } = await import('@/office/portrait');
+            if (cancelled || !canvas.value) return;
+            portrait = createPortrait(canvas.value);
+        } catch (cause) {
+            console.warn('멤버의 3D 캐릭터를 표시하지 못했습니다.', cause);
+            unavailable.value = true;
+            return;
+        }
+    }
+    portrait?.show(name, wave);
+});
+
+function contextLost() {
+    unavailable.value = true;
+    release();
+}
+onUnmounted(release);
 </script>
 
 <template>
-    <div v-if="player" class="member-action">
-        <div class="character" :class="{ waving: finding }">
-            <img :src="'./animate/' + player + '_hi_2.svg'" alt="" />
-            <img v-if="finding" :src="'./animate/' + player + '_hi_1.svg'" alt="" />
+    <div class="member-action">
+        <div class="character" aria-hidden="true">
+            <canvas
+                v-show="!unavailable"
+                ref="canvas"
+                :data-member="player"
+                @webglcontextlost.prevent="contextLost"
+                @webglcontextrestored="unavailable = false"
+            />
+            <img v-if="unavailable && player" :src="'./profile/' + player + '.svg'" alt="" />
         </div>
-        <div aria-live="polite">
+        <div v-if="player" aria-live="polite">
             <h3>{{ memberLabel(player) }}</h3>
             <p v-if="finding">어디에 앉게 될까요?</p>
             <p v-else>
@@ -63,25 +106,21 @@ strong {
 }
 .character {
     position: relative;
+    flex-shrink: 0;
+    pointer-events: none;
     width: min(80cqw, 34cqh);
     aspect-ratio: 1;
 }
+canvas,
 img {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
 }
-.waving img {
-    animation: wave 0.6s step-end infinite;
-}
-.waving img + img {
-    animation-delay: -0.3s;
-}
-@keyframes wave {
-    50% {
-        visibility: hidden;
-    }
+img {
+    padding: 12%;
+    border-radius: 50%;
 }
 @container (max-height:465px) {
     .member-action {
@@ -104,9 +143,18 @@ img {
         font-size: 14px;
     }
 }
-@container (max-height:240px) or (max-width:210px) {
+@container (max-height:260px) {
+    .member-action {
+        gap: 6px;
+        padding: 0;
+    }
     .character {
-        display: none;
+        width: min(30cqw, 29cqh);
+    }
+}
+@container (max-width:210px) {
+    .character {
+        width: min(76cqw, 100cqh - 190px);
     }
     .member-action {
         display: flex;
@@ -116,13 +164,17 @@ img {
     h3 {
         font-size: 19px;
     }
-}
-@media (prefers-reduced-motion: reduce) {
-    .waving img {
-        animation: none;
+    p {
+        font-size: 14px;
     }
-    .waving img + img {
+}
+@container (max-height:200px) {
+    .character {
         display: none;
+    }
+    .member-action {
+        display: flex;
+        gap: 6px;
     }
 }
 </style>

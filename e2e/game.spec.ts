@@ -19,6 +19,15 @@ const cards = [
     'rndCenter'
 ];
 
+async function checkCharacter(page: Page, name: string) {
+    const character = page.locator('.member-action canvas');
+    await expect(character).toBeVisible();
+    await expect(character).toHaveAttribute('data-member', name);
+    await expect(character).toHaveAttribute('width', /^[1-9]\d*$/);
+    await expect(page.locator('.office img[src*="/animate/"]')).toHaveCount(0);
+    return character;
+}
+
 async function checkDownload(page: Page) {
     const link = page.getByRole('link', { name: '이미지 내려받기' });
     await expect(link).toHaveAttribute('href', /^data:image\/png;base64,/);
@@ -105,7 +114,12 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 오프라인 좌
         await expect(button('평면')).toBeDisabled();
         await expect(seated).toHaveCount(i);
         await expect(canvas).toHaveAttribute('data-walker', name);
-        await expect(page.locator('.game-board img[src*="/animate/"]')).toHaveCount(0);
+        const character = await checkCharacter(page, name);
+        if (i === 0) {
+            const first = await character.screenshot();
+            await page.clock.fastForward(160);
+            expect((await character.screenshot()).equals(first)).toBe(false);
+        }
         if (i === 0 || i === 12) {
             await page.clock.fastForward(7000);
         } else {
@@ -123,6 +137,7 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 오프라인 좌
         await expect(card.locator('img')).toHaveAttribute('src', './card/' + cards[id] + '.svg');
         await card.click();
         await expect(pin).toBeVisible();
+        await checkCharacter(page, name);
         const number = seatNumbers[id] + '번';
         await expect(page.locator('.member-action strong')).toHaveText(number);
         await expect(button('게임 다시하기')).toHaveCount(0);
@@ -177,6 +192,35 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 오프라인 좌
     expect(errors).toEqual([]);
 });
 
+test('작은 화면의 멤버 패널은 동작 줄이기를 따르고 3D 연결을 독립적으로 복구한다', async ({
+    page
+}) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.clock.install();
+    await page.goto('./');
+    await page.getByRole('button', { name: '시작하기' }).click();
+    const member = page.locator('[data-name="potato"]');
+    await expect(member).toBeEnabled();
+    await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000));
+    await member.click();
+    const portrait = await checkCharacter(page, 'potato');
+    const skip = page.getByRole('button', { name: '이동 건너뛰기' });
+    await expect(portrait).toBeInViewport({ ratio: 1 });
+    await expect(skip).toBeInViewport({ ratio: 1 });
+    const first = await portrait.screenshot();
+    await page.clock.fastForward(320);
+    expect((await portrait.screenshot()).equals(first)).toBe(true);
+
+    await portrait.dispatchEvent('webglcontextlost');
+    await expect(page.locator('.member-action img[src$="potato.svg"]')).toBeVisible();
+    await expect(page.locator('.game-board canvas')).toHaveAttribute('data-walker', 'potato');
+    await portrait.dispatchEvent('webglcontextrestored');
+    await checkCharacter(page, 'potato');
+    await skip.click();
+    await expect(page.locator('.pin[data-member="potato"]')).toHaveCount(1);
+});
+
 test('모바일에서 3D 재시도 시 착석한 멤버와 이동 중인 멤버의 자리를 유지한다', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('./#office');
@@ -188,6 +232,7 @@ test('모바일에서 3D 재시도 시 착석한 멤버와 이동 중인 멤버�
     await page.locator('[data-name="yoha"]').click();
     await button('이동 건너뛰기').click();
     await button('카드 확인').click();
+    await checkCharacter(page, 'yoha');
     const id = await yoha.getAttribute('data-seat');
     await button('다음 멤버').click();
     // Pick the first empty seat for David without affecting Three.js or the retry.
@@ -206,6 +251,7 @@ test('모바일에서 3D 재시도 시 착석한 멤버와 이동 중인 멤버�
     await expect(canvas).toHaveCount(0);
     await button('다시 시도').click();
     await expect(canvas).toHaveAttribute('data-walker', 'david');
+    await checkCharacter(page, 'david');
     await expect(yoha).toHaveAttribute('data-seat', id!);
     await button('이동 건너뛰기').click();
     await button('카드 확인').click();

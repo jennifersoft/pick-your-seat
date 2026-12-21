@@ -36,18 +36,9 @@ export function group(parent: Object3D, x = 0, y = 0, z = 0, rotation = 0) {
     return part;
 }
 
-// Each independently visible section is baked once. Repeated parts share geometry,
-// material and a draw call, including the many small pieces of chairs and foliage.
+// The member portrait needs the same shapes without generating the room textures.
 export function createKit() {
-    const unit = new BoxGeometry();
-    const tube = new CylinderGeometry(1, 1, 1, 24);
-    const wire = new CylinderGeometry(1, 1, 1, 6);
-    const ringShape = new TorusGeometry(1, 0.075, 6, 36);
-    const ball = new SphereGeometry(1, 10, 7);
-    const face = new PlaneGeometry();
-    const curves = new Map<string, BufferGeometry>();
-    const colors = new Map<number, MeshStandardMaterial>();
-    const solid = new MeshStandardMaterial({ roughness: 0.61 });
+    const shapes = createShapeKit();
     const oakTop = new MeshStandardMaterial({ map: oak(5), color: 0xf6cd8d });
     const monitorDisplay = new MeshBasicMaterial({ map: desktop() });
     const lightDisplay = new MeshBasicMaterial({ map: desktop(true) });
@@ -61,14 +52,43 @@ export function createKit() {
         if (normal!.getY(i) !== 0) uv!.setY(i, 0.5);
     }
     const windowGlass = new MeshBasicMaterial({ map: windowView() });
-    const shadow = new MeshBasicMaterial({
-        map: softShadow(),
-        transparent: true,
-        depthWrite: false
-    });
     const glass = new MeshStandardMaterial({
         color: 0xe2eef1,
         opacity: 0.68,
+        transparent: true,
+        depthWrite: false
+    });
+    function wall(p: Object3D, x: number, y: number, z: number, w: number, h: number, d: number) {
+        const part = shapes.add(p, panelShape, plasterFinish, x, y, z);
+        part.scale.set(w, h, d);
+        return part;
+    }
+    return {
+        ...shapes,
+        wall,
+        beam,
+        post,
+        monitorDisplay,
+        lightDisplay,
+        oakTop,
+        windowGlass,
+        glass
+    };
+}
+export type Kit = ReturnType<typeof createKit>;
+
+export function createShapeKit(detail = 1) {
+    const unit = new BoxGeometry();
+    const tube = new CylinderGeometry(1, 1, 1, 24);
+    const wire = new CylinderGeometry(1, 1, 1, 6);
+    const ringShape = new TorusGeometry(1, 0.075, 6, 36);
+    const ball = new SphereGeometry(1, 10 * detail, 7 * detail);
+    const face = new PlaneGeometry();
+    const curves = new Map<string, BufferGeometry>();
+    const colors = new Map<number, MeshStandardMaterial>();
+    const solid = new MeshStandardMaterial({ roughness: 0.61 });
+    const shadow = new MeshBasicMaterial({
+        map: softShadow(),
         transparent: true,
         depthWrite: false
     });
@@ -109,15 +129,10 @@ export function createKit() {
     ) {
         if (r) {
             const key = [w, h, d, r].join(',');
-            if (!curves.has(key)) curves.set(key, new RoundedBoxGeometry(w, h, d, 1, r));
+            if (!curves.has(key)) curves.set(key, new RoundedBoxGeometry(w, h, d, detail, r));
             return add(p, curves.get(key)!, c, x, y, z);
         }
         const part = add(p, unit, c, x, y, z);
-        part.scale.set(w, h, d);
-        return part;
-    }
-    function wall(p: Object3D, x: number, y: number, z: number, w: number, h: number, d: number) {
-        const part = add(p, panelShape, plasterFinish, x, y, z);
         part.scale.set(w, h, d);
         return part;
     }
@@ -181,6 +196,7 @@ export function createKit() {
     function contact(p: Object3D, x: number, z: number, w: number, d: number, y = 0.005) {
         panel(p, shadow, x, y, z, w, d).rotation.x = -Math.PI / 2;
     }
+    // Batch repeated parts of each independently visible section into shared draw calls.
     function bake(section: Group, cast = true) {
         section.updateWorldMatrix(true, true);
         const inverse = section.matrixWorld.clone().invert();
@@ -220,28 +236,9 @@ export function createKit() {
             section.add(mesh);
         }
     }
-    return {
-        wall,
-        beam,
-        post,
-        monitorDisplay,
-        lightDisplay,
-        ring,
-        cable,
-        add,
-        box,
-        oval,
-        cylinder,
-        panel,
-        rod,
-        contact,
-        bake,
-        oakTop,
-        windowGlass,
-        glass
-    };
+    return { ring, cable, add, box, oval, cylinder, panel, rod, contact, bake };
 }
-export type Kit = ReturnType<typeof createKit>;
+export type ShapeKit = ReturnType<typeof createShapeKit>;
 
 export function disposeModel(root: Object3D) {
     const resources = new Set<Material | Texture | BufferGeometry | InstancedMesh>();

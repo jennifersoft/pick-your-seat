@@ -3,6 +3,7 @@ import { computed, onUnmounted, ref, useTemplateRef, watchPostEffect } from 'vue
 import { storeToRefs } from 'pinia';
 import { memberLabel, MemberStep, seatNumber } from './types';
 import { useSceneStore } from '@/stores/scene';
+import { messages } from '@/i18n';
 import type { createPortrait, PortraitMotion } from '@/office/portrait';
 
 const props = defineProps<{ disabled: boolean }>();
@@ -73,16 +74,18 @@ onUnmounted(release);
         </div>
         <div v-if="player" aria-live="polite">
             <h3>{{ memberLabel(player) }}</h3>
-            <p v-if="finding">어디에 앉게 될까요?</p>
+            <p v-if="finding">{{ messages.wondering }}</p>
             <p v-else>
-                <strong>{{ seatNumber(goingSeatIndex) }}번</strong> 자리에 앉았어요!
+                {{ messages.result.before
+                }}<strong>{{ messages.seat(seatNumber(goingSeatIndex)) }}</strong
+                >{{ messages.result.after }}
             </p>
         </div>
         <button v-if="finding" class="secondary" :disabled="disabled" @click="store.seatDown">
-            이동 건너뛰기
+            {{ messages.skip }}
         </button>
         <button v-else class="primary" :disabled="!!cardOrNull" @click="store.confirmAndNext">
-            {{ seatsFull ? '결과 보기' : '다음 멤버' }}
+            {{ seatsFull ? messages.results : messages.next }}
         </button>
     </div>
 </template>

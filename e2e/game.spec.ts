@@ -203,7 +203,13 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 오프라인 좌
         await page.clock.fastForward(1100);
         await expect(canvas).not.toHaveAttribute('data-revealing');
         const card = button('카드 확인');
-        await expect(card.locator('img')).toHaveAttribute('src', './card/' + cards[id] + '.svg');
+        await expect(card.locator('img')).toHaveAttribute(
+            'src',
+            './card/' + cards[id] + '.svg?art'
+        );
+        await expect(
+            page.getByRole('dialog', { name: '자리 카드' }).getByRole('heading')
+        ).toHaveText(/[가-힣]/);
         await card.click();
         await expect(pin).toBeVisible();
         await checkCharacter(page, name);

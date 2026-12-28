@@ -2,6 +2,7 @@
 import { onUnmounted, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { playSound } from '@/audio';
+import { messages } from '@/i18n';
 import { MemberStep } from '@/components/types';
 import { useSceneStore } from '@/stores/scene';
 import MemberWrapper from '@/components/MemberWrapper.vue';
@@ -14,7 +15,7 @@ const room = ref<'loading' | 'ready' | 'error'>('loading');
 
 function leave() {
     if (store.seats.some(Boolean) || currentPlayerNameOrNull.value) {
-        if (!window.confirm('지금까지 뽑은 자리가 초기화됩니다. 시작 화면으로 돌아갈까요?')) return;
+        if (!window.confirm(messages.value.leave)) return;
     }
     store.reset();
 }
@@ -45,18 +46,20 @@ onUnmounted(() => {
     <main class="office" :inert="!!cardOrNull">
         <div class="stage">
             <header>
-                <button aria-label="시작 화면으로" title="시작 화면으로" @click="leave">
+                <button :aria-label="messages.home" :title="messages.home" @click="leave">
                     <svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7" /></svg>
                 </button>
                 <h1 v-show="playerStep !== MemberStep.Finding">R&amp;D CENTER <small>3F</small></h1>
             </header>
             <div v-if="room === 'error'" class="message" role="alert">
-                <strong>3D 사무실을 열 수 없어요.</strong>
-                <p>인터넷 연결과 브라우저의 WebGL 2 지원 여부를 확인해 주세요.</p>
-                <button @click="room = 'loading'">다시 시도</button>
+                <strong>{{ messages.officeError }}</strong>
+                <p>{{ messages.officeHelp }}</p>
+                <button @click="room = 'loading'">{{ messages.retry }}</button>
             </div>
             <Office3D v-else @ready="room = 'ready'" @unavailable="room = 'error'" />
-            <p v-if="room === 'loading'" class="message" role="status">사무실을 준비하고 있어요…</p>
+            <p v-if="room === 'loading'" class="message" role="status">
+                {{ messages.officeLoading }}
+            </p>
         </div>
         <MemberWrapper :disabled="room !== 'ready'" />
     </main>

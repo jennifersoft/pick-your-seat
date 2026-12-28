@@ -1,0 +1,40 @@
+import type ko from './ko';
+
+export default {
+    language: 'Language',
+    welcome: [
+        'Welcome to R&D on the third floor!',
+        'Time to draw seats.',
+        'Where will you sit this time?'
+    ],
+    start: 'Start',
+    tour: 'Explore the 3D office',
+    home: 'Back to start',
+    leave: 'Going back will clear all seat assignments. Return to the start screen?',
+    officeLoading: 'Getting the office ready…',
+    officeError: 'Couldn’t open the 3D office.',
+    officeHelp: 'Check your connection and make sure your browser supports WebGL 2.',
+    retry: 'Try again',
+    office: '3D office',
+    map: '3D seating chart',
+    officeViews: 'Office views',
+    overview: '3D',
+    plan: 'Floor plan',
+    resetView: 'Reset view',
+    zoomIn: 'Zoom in',
+    zoomOut: 'Zoom out',
+    choose: 'Choose a member',
+    drawing: 'Drawing a seat',
+    assigned: 'Seat assigned',
+    complete: 'All seats assigned',
+    seated: 'Members seated',
+    count: (total: number) => ` / ${total}`,
+    draw: 'Draw a seat',
+    seatLabel: (number: string) => `Seat ${number}`,
+    seat: (number: string) => number,
+    wondering: 'Where will you sit?',
+    result: { before: 'You got seat ', after: '!' },
+    skip: 'Skip walk',
+    next: 'Next member',
+    results: 'View results'
+} satisfies typeof ko;

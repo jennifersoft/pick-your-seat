@@ -10,6 +10,7 @@ export default defineConfig({
     projects: [{ name: 'chromium', use: { browserName: 'chromium' } }],
     use: {
         baseURL,
+        locale: 'ko-KR',
         viewport: { width: 1440, height: 900 },
         trace: 'retain-on-failure'
     },

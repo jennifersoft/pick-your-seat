@@ -1,4 +1,6 @@
 import { memberLabel, seatNumber, type MemberName } from '@/components/types';
+import type { Locale } from '@/i18n';
+import { chartMessages } from '@/i18n/charts';
 import { seats } from './layout';
 
 export type ChartView = 'shared' | 'entrance';
@@ -6,9 +8,12 @@ export type ChartView = 'shared' | 'entrance';
 // Keep the export self-contained. A game may outlive the deployment it started on.
 export function createSeatChart(
     assignments: readonly (MemberName | null)[],
-    view: ChartView = 'shared'
+    view: ChartView = 'shared',
+    language: Locale = 'ko'
 ) {
     const entrance = view === 'entrance';
+    const { labels } = chartMessages[language];
+    const english = language === 'en';
     // A4 landscape at 300 pixels per inch when printed to fit.
     const { width, height, scale, top, bottom, firstRow, rowStep, printerSeat } = entrance
         ? {
@@ -59,7 +64,7 @@ export function createSeatChart(
     box(32, 26, 54, 40, 10, ink);
     text('3F', 59, 47, 23, gold);
     ctx.textAlign = 'left';
-    text('R&D 좌석 배치도', 100, 47, 30);
+    text(labels.title, 100, 47, 30);
     ctx.textAlign = 'right';
     text('JENNIFERSOFT', width - 32, 47, 17, '#697169');
     ctx.textAlign = 'center';
@@ -71,8 +76,9 @@ export function createSeatChart(
     box(36, top + 4, width - 72, bottom - top - 8, 10, '#f2f1ea');
     const doorX = center - direction * 118;
     const doorY = entrance ? bottom - 2 : top + 2;
-    box(doorX - 56, doorY - 19, 112, 38, 19, ink);
-    text(entrance ? '↑  출입문' : '↓  출입문', doorX, doorY + 1, 19, paper);
+    const doorWidth = english ? 136 : 112;
+    box(doorX - doorWidth / 2, doorY - 19, doorWidth, 38, 19, ink);
+    text(`${entrance ? '↑' : '↓'}  ${labels.door}`, doorX, doorY + 1, 19, paper);
     const windowStep = (bottom - top - 22) / 4;
     for (const x of [30, width - 38]) {
         for (let i = 0; i < 4; i++)
@@ -87,20 +93,22 @@ export function createSeatChart(
             box(x, tableY + 10 + i * chairStep, 36, chairStep - 10, 8, '#d5d6cd');
     }
     box(center - 66, tableY, 132, tableHeight, 18, '#e8d7b7');
-    text('회의 테이블', center, tableY + tableHeight / 2, 19, '#69583e');
+    text(labels.table, center, tableY + tableHeight / 2, english ? 17 : 19, '#69583e');
     if (entrance) {
-        box(center - 104, 105, 102, 34, 8, '#dbe8e9');
-        text('생수대', center - 53, 123, 17, '#365762');
+        const waterWidth = english ? 130 : 102;
+        box(center - 53 - waterWidth / 2, 105, waterWidth, 34, 8, '#dbe8e9');
+        text(labels.water, center - 53, 123, 17, '#365762');
         box(center - 69, 155, 138, 36, 8, '#dee0d8');
-        text('프린터', center, 174, 17, '#525950');
+        text(labels.printer, center, 174, 17, '#525950');
         box(center - 60, 463, 120, 27, 6, ink);
         text('TV', center, 477, 16, paper);
-        box(center - 59, 509, 24, 24, 12, '#be3824');
-        box(center - 52, 516, 10, 10, 5, paper);
-        text('현재 위치', center + 15, 522, 21, '#ae301d');
+        const markerX = center - (english ? 79 : 59);
+        box(markerX, 509, 24, 24, 12, '#be3824');
+        box(markerX + 7, 516, 10, 10, 5, paper);
+        text(labels.location, center + 15, 522, 21, '#ae301d');
     } else {
         box(center - 72, 571, 144, 41, 8, '#dbe8e9');
-        text('생수대', center, 592, 18, '#44626a');
+        text(labels.water, center, 592, 18, '#44626a');
     }
 
     // Place each name by physical seat, independent of its display number.

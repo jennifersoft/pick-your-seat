@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { MemberStep, NAMES } from './types';
 import { useSceneStore } from '@/stores/scene';
+import { messages } from '@/i18n';
 import MemberList from './MemberList.vue';
 import MemberAction from './MemberAction.vue';
 import FinishModal from './FinishModal.vue';
@@ -20,18 +21,19 @@ const ready = computed(() => store.playerStep === MemberStep.Ready);
                     {{
                         ready
                             ? store.seatsFull
-                                ? '자리 배정 완료'
-                                : '멤버 선택'
+                                ? messages.complete
+                                : messages.choose
                             : store.playerStep === MemberStep.Finding
-                              ? '자리 뽑는 중'
-                              : '자리 확인'
+                              ? messages.drawing
+                              : messages.assigned
                     }}
                 </h2>
                 <span aria-live="polite"
-                    ><strong>{{ seated }}</strong> / {{ NAMES.length }}명</span
+                    ><strong>{{ seated }}</strong
+                    >{{ messages.count(NAMES.length) }}</span
                 >
             </div>
-            <progress aria-label="착석한 인원" :value="seated" :max="NAMES.length" />
+            <progress :aria-label="messages.seated" :value="seated" :max="NAMES.length" />
         </header>
         <FinishModal v-if="ready && store.seatsFull" />
         <MemberList v-else-if="ready" :disabled="disabled" />
@@ -59,6 +61,7 @@ header div {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 6px;
 }
 h2 {
     font-size: 22px;
@@ -66,6 +69,7 @@ h2 {
     font-weight: 700;
 }
 span {
+    white-space: nowrap;
     color: #c7c8c0;
     font-size: 15px;
 }
@@ -146,6 +150,11 @@ progress::-moz-progress-bar {
         min-height: 40px;
     }
 }
+@container (max-width: 240px) {
+    h2:lang(en) {
+        font-size: clamp(14px, 7.5cqw, 18px);
+    }
+}
 @container (max-width: 200px) {
     h2 {
         font-size: 15px;
@@ -153,7 +162,6 @@ progress::-moz-progress-bar {
     header span,
     header strong {
         font-size: 13px;
-        white-space: nowrap;
     }
 }
 </style>

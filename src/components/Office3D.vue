@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useSceneStore } from '@/stores/scene';
+import { messages } from '@/i18n';
 import { seats as locations } from '@/office/layout';
 import type { createViewer } from '@/office/viewer';
 import { MemberStep, memberLabel, seatNumber } from './types';
@@ -76,8 +77,8 @@ watch(playerStep, (step) => {
 </script>
 
 <template>
-    <section class="game-board" aria-label="3D 사무실">
-        <canvas ref="room" aria-label="3D 좌석 배치도" @webglcontextlost="emit('unavailable')" />
+    <section class="game-board" :aria-label="messages.office">
+        <canvas ref="room" :aria-label="messages.map" @webglcontextlost="emit('unavailable')" />
         <div ref="pins">
             <div
                 v-for="{ id, name } in places"
@@ -95,7 +96,7 @@ watch(playerStep, (step) => {
             </div>
         </div>
     </section>
-    <nav aria-label="사무실 시점">
+    <nav :aria-label="messages.officeViews">
         <button
             :disabled="walking"
             :aria-pressed="view === 'overview'"
@@ -104,24 +105,24 @@ watch(playerStep, (step) => {
             <svg viewBox="0 0 24 24">
                 <path d="M12 2 2 7v10l10 5 10-5V7ZM2 7l10 5 10-5M12 12v10" />
             </svg>
-            입체
+            {{ messages.overview }}
         </button>
         <button :disabled="walking" :aria-pressed="view === 'plan'" @click="switchTo('plan')">
             <svg viewBox="0 0 24 24"><path d="M3 3h18v18H3zM11 3v18m0-11h10" /></svg>
-            평면
+            {{ messages.plan }}
         </button>
         <button
             :disabled="walking"
-            aria-label="시점 초기화"
-            title="시점 초기화"
+            :aria-label="messages.resetView"
+            :title="messages.resetView"
             @click="switchTo(view)"
         >
             <svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7" /></svg>
         </button>
-        <button :disabled="walking" aria-label="축소" @click="viewer?.zoom(1 / 1.2)">
+        <button :disabled="walking" :aria-label="messages.zoomOut" @click="viewer?.zoom(1 / 1.2)">
             <svg viewBox="0 0 24 24"><path d="M5 12h14" /></svg>
         </button>
-        <button :disabled="walking" aria-label="확대" @click="viewer?.zoom(1.2)">
+        <button :disabled="walking" :aria-label="messages.zoomIn" @click="viewer?.zoom(1.2)">
             <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg>
         </button>
     </nav>
@@ -220,6 +221,10 @@ button {
 button[aria-pressed] {
     width: 82px;
 }
+button[aria-pressed]:lang(en) {
+    width: auto;
+    padding: 0 14px;
+}
 button:enabled:hover {
     background: #f1efe9;
 }
@@ -270,6 +275,9 @@ svg {
     }
     button[aria-pressed] {
         width: 68px;
+    }
+    button[aria-pressed]:lang(en) {
+        padding: 0 8px;
     }
 }
 </style>

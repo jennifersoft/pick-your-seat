@@ -1,17 +1,16 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { playSound } from '@/audio';
+import { locale, messages } from '@/i18n';
+import { chartMessages } from '@/i18n/charts';
 import { createSeatChart, type ChartView } from '@/office/seatChart';
 import { useSceneStore } from '@/stores/scene';
 
 const store = useSceneStore();
-const formats = {
-    shared: { label: '공유용', hint: '출입문 위쪽 · 872 × 672 px', basename: 'jennifer-rnd-seats' },
-    entrance: {
-        label: '입구 안내용',
-        hint: '출입문 아래쪽 · A4 가로',
-        basename: 'jennifer-rnd-seats-entrance'
-    }
+const copy = computed(() => chartMessages[locale.value]);
+const basenames = {
+    shared: 'jennifer-rnd-seats',
+    entrance: 'jennifer-rnd-seats-entrance'
 };
 const view = ref<ChartView>('shared');
 const charts = ref<Partial<Record<ChartView, string>>>({});
@@ -20,12 +19,20 @@ function prepareChart(next: ChartView) {
     view.value = next;
     if (charts.value[next]) return;
     try {
-        charts.value[next] = createSeatChart(store.seats, next);
+        charts.value[next] = createSeatChart(store.seats, next, locale.value);
     } catch (cause) {
-        console.error('좌석표 생성 실패', cause);
+        console.error(copy.value.error, cause);
     }
 }
-prepareChart('shared');
+// The preview, download and print share the same PNG, including its drawn labels.
+watch(
+    locale,
+    () => {
+        charts.value = {};
+        prepareChart(view.value);
+    },
+    { immediate: true }
+);
 
 function printChart() {
     window.print();
@@ -38,10 +45,10 @@ onUnmounted(() => sound.pause());
 
 <template>
     <section class="finish">
-        <h3>모두 자리를 찾으셨네요.</h3>
-        <div class="views" role="group" aria-label="좌석 배치도 종류">
+        <h3>{{ copy.heading }}</h3>
+        <div class="views" role="group" :aria-label="copy.viewLabel">
             <button
-                v-for="(format, key) in formats"
+                v-for="(format, key) in copy.formats"
                 :key="key"
                 :aria-pressed="view === key"
                 @click="prepareChart(key)"
@@ -51,26 +58,26 @@ onUnmounted(() => sound.pause());
         </div>
         <template v-if="chart">
             <div class="preview">
-                <img :src="chart" alt="좌석 배치도 미리보기" />
+                <img :src="chart" :alt="copy.preview" />
             </div>
-            <p class="hint" aria-live="polite">{{ formats[view].hint }}</p>
+            <p class="hint" aria-live="polite">{{ copy.formats[view].hint }}</p>
             <div class="actions">
                 <a
                     class="primary"
                     :href="chart"
-                    :download="`${formats[view].basename}-${store.playYear}.png`"
-                    >이미지 내려받기</a
+                    :download="`${basenames[view]}-${store.playYear}.png`"
+                    >{{ copy.download }}</a
                 >
                 <button
                     v-if="view === 'entrance'"
                     class="print"
-                    aria-label="인쇄"
+                    :aria-label="copy.print"
                     @click="printChart"
                 >
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <path d="M6 8V3h12v5M6 18H3V8h18v10h-3M6 14h12v7H6zM17 11h1" />
                     </svg>
-                    <span>인쇄</span>
+                    <span>{{ copy.print }}</span>
                 </button>
             </div>
             <Teleport v-if="view === 'entrance'" to="body">
@@ -78,10 +85,10 @@ onUnmounted(() => sound.pause());
             </Teleport>
         </template>
         <template v-else>
-            <p role="alert">좌석표를 만들지 못했어요.</p>
-            <button class="primary" @click="prepareChart(view)">다시 시도</button>
+            <p role="alert">{{ copy.error }}</p>
+            <button class="primary" @click="prepareChart(view)">{{ messages.retry }}</button>
         </template>
-        <button class="secondary" @click="store.reset">게임 다시하기</button>
+        <button class="secondary" @click="store.reset">{{ copy.restart }}</button>
     </section>
 </template>
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { memberLabel, NAMES, seatNumber } from '@/components/types';
 import { useSceneStore } from '@/stores/scene';
+import { messages } from '@/i18n';
 
 defineProps<{ disabled: boolean }>();
 const store = useSceneStore();
@@ -20,10 +21,10 @@ const store = useSceneStore();
             <span>{{ memberLabel(name) }}</span>
             <small v-if="store.seats.includes(name)" class="complete">
                 <svg viewBox="0 0 24 24"><path d="m5 12 5 5L20 7" /></svg>
-                {{ seatNumber(store.seats.indexOf(name)) }}번
+                {{ messages.seat(seatNumber(store.seats.indexOf(name))) }}
             </small>
             <small v-else class="draw">
-                <span>자리 뽑기</span>
+                <span>{{ messages.draw }}</span>
                 <svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg>
             </small>
         </button>

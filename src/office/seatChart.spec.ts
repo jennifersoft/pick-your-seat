@@ -1,12 +1,13 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { memberLabel, NAMES } from '@/components/types';
+import type { Locale } from '@/i18n';
 import { createSeatChart, type ChartView } from './seatChart';
 
 afterEach(() => vi.unstubAllGlobals());
 
 const assignments = [...NAMES].reverse();
 
-function draw(view: ChartView) {
+function draw(view: ChartView, language: Locale = 'ko') {
     const labels = new Map<string, { x: number; y: number }>();
     const ctx = {
         scale(x: number, y: number) {
@@ -23,7 +24,7 @@ function draw(view: ChartView) {
     vi.stubGlobal('document', {
         createElement: () => ({ getContext: () => ctx, toDataURL: () => 'data:image/png;base64,' })
     });
-    createSeatChart(assignments, view);
+    createSeatChart(assignments, view, language);
 
     const positions = assignments.map((name, id) => {
         const expected = id < 6 ? 13 - id : id - 5;
@@ -68,3 +69,21 @@ it('TV 뒤에서 보는 안내도는 왼쪽 아래 01, 오른쪽 아래 13이고
     for (let i = 1; i < heights.length; i++) expect(heights[i]).toBeLessThan(heights[i - 1]!);
     expect(labels.get('↑  출입문')!.x).toBeGreaterThan(labels.get('TV')!.x);
 });
+
+it.each(['shared', 'entrance'] as const)(
+    '%s 영문 좌석표는 이름과 번호를 유지하고 안내를 영어로 그린다',
+    (view) => {
+        const { labels, positions } = draw(view, 'en');
+        const korean = draw(view);
+        expect(positions).toEqual(korean.positions);
+        for (let seat = 1; seat <= 13; seat++) {
+            const number = String(seat).padStart(2, '0');
+            expect(labels.get(number)).toEqual(korean.labels.get(number));
+        }
+        expect([...labels.keys()].join('')).not.toMatch(/[가-힣]/);
+        const signs = ['R&D Seating Chart', 'Meeting table', 'Water cooler'];
+        if (view === 'entrance') signs.push('↑  Entrance', 'Printer', 'You are here', 'TV');
+        else signs.push('↓  Entrance');
+        expect([...labels.keys()]).toEqual(expect.arrayContaining(signs));
+    }
+);

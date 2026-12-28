@@ -2,6 +2,16 @@
 
 제니퍼소프트 3층 R&D의 13명에게 중복 없이 자리를 배정하는 [자리 뽑기 게임](https://jennifersoft.github.io/pick-your-seat/)입니다. 추첨이 끝나면 좌석표를 PNG로 저장할 수 있습니다.
 
+[한국어로 시작](https://jennifersoft.github.io/pick-your-seat/?lang=ko) · [Play in English](https://jennifersoft.github.io/pick-your-seat/?lang=en) · [Explore the 3D office](https://jennifersoft.github.io/pick-your-seat/?lang=en#office)
+
+Select a member to draw a random seat. After all 13 members have a seat, choose **View results** to download a seating chart or print an entrance sign.
+
+## 언어 선택
+
+처음에는 브라우저의 언어 목록에서 한국어와 영어 중 순위가 높은 언어를 사용합니다. 두 언어가 모두 없으면 영어로 열립니다. 시작 화면 오른쪽 위에서 선택한 언어는 다음 방문에도 유지됩니다. 주소에 `?lang=ko` 또는 `?lang=en`을 붙여 공유하면 저장된 설정을 바꾸지 않고 해당 언어로 열 수 있습니다.
+
+사무실 둘러보기, 자리 카드 6종, 공유용과 입구 안내용 좌석표에도 선택한 언어가 적용됩니다. [번역 문구](src/i18n)는 카드 그림과 분리해 관리합니다.
+
 ## 로컬 실행
 
 Node.js 26과 npm 11을 사용합니다. nvm을 사용한다면 프로젝트 루트에서 `nvm install`로 `.nvmrc`에 지정된 버전을 선택합니다.

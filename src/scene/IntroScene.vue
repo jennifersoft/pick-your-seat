@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, shallowRef, useTemplateRef } from 'vue';
 import { useSceneStore } from '@/stores/scene';
+import { locale, messages, selectLocale } from '@/i18n';
 import { introLayout } from '@/intro/layout';
 import type { createIntroStage } from '@/intro/stage';
 import blocks from '@/assets/intro/blocks.webp';
@@ -96,11 +97,17 @@ onUnmounted(() => {
             alt=""
         />
         <canvas ref="canvas" aria-hidden="true" @webglcontextlost="fallback" />
+        <div class="languages" role="group" :aria-label="messages.language">
+            <button lang="ko" :aria-pressed="locale === 'ko'" @click="selectLocale('ko')">
+                한국어
+            </button>
+            <button lang="en" :aria-pressed="locale === 'en'" @click="selectLocale('en')">
+                English
+            </button>
+        </div>
         <div class="contents">
             <div class="message">
-                <div>3층 R&amp;D에 오신 것을 환영합니다.</div>
-                <div>자리 뽑기를 할 시간이 되었군요.</div>
-                <div>이번엔 어떤 자리에 앉게 될까요?</div>
+                <div v-for="line in messages.welcome" :key="line">{{ line }}</div>
             </div>
             <button
                 class="round-button"
@@ -108,9 +115,9 @@ onUnmounted(() => {
                 @pointerenter="stage?.highlight(true)"
                 @pointerleave="stage?.highlight(false)"
             >
-                시작하기
+                {{ messages.start }}
             </button>
-            <a href="#office">3D 사무실 둘러보기 <span aria-hidden="true">↗</span></a>
+            <a href="#office">{{ messages.tour }} <span aria-hidden="true">↗</span></a>
         </div>
     </main>
 </template>
@@ -141,6 +148,39 @@ canvas {
 }
 .ready img {
     visibility: hidden;
+}
+.languages {
+    position: absolute;
+    top: max(env(safe-area-inset-top), clamp(2px, 1.6vh, 14px));
+    right: max(env(safe-area-inset-right), clamp(4px, 1.5vw, 20px));
+    display: flex;
+    align-items: center;
+}
+.languages button {
+    position: relative;
+    color: #aaa;
+    background: none;
+    font: inherit;
+    font-size: 14px;
+    padding: 0 12px;
+    height: 44px;
+    border: none;
+    cursor: pointer;
+}
+.languages button + button::before {
+    content: '';
+    position: absolute;
+    top: calc(50% - 6px);
+    left: 0;
+    height: 12px;
+    border-left: 1px solid #555;
+}
+.languages button[aria-pressed='true'] {
+    color: #fff;
+    font-weight: 700;
+}
+.languages button:is(:hover, :focus-visible) {
+    color: #f1d59c;
 }
 .contents {
     position: relative;
@@ -192,6 +232,13 @@ a:hover {
     text-underline-offset: 0.26em;
 }
 @media (max-width: 610px) {
+    .languages {
+        top: max(0px, env(safe-area-inset-top));
+    }
+    .languages button {
+        padding: 0 9px;
+        font-size: 13px;
+    }
     .contents {
         width: min(78vw, 310px);
     }

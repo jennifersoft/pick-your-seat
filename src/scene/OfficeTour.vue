@@ -1,20 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
 import { seatNumber } from '@/components/types';
+import { locale, messages } from '@/i18n';
+import { tourMessages } from '@/i18n/tour';
 import { useSceneStore } from '@/stores/scene';
 import { seats, type Seat } from '@/office/layout';
 import { createViewer, loadOffice, type View } from '@/office/viewer';
 
-const views = [
-    ['overview', '전체'],
-    ['plan', '평면'],
-    ['entrance', '입구'],
-    ['window', '창가'],
-    ['center', '중앙석'],
-    ['rear', '뒤편'],
-    ['pantry', '수납장'],
-    ['aisle', '복도']
-] as const;
+const tour = computed(() => tourMessages[locale.value]);
 const camera = ref<View>('overview');
 const overhead = computed(() => camera.value === 'overview' || camera.value === 'plan');
 const numbers = ref(false);
@@ -77,12 +70,12 @@ onUnmounted(() => viewer?.dispose());
 <template>
     <main class="tour" :class="{ inside: !overhead }">
         <section class="stage">
-            <canvas ref="room" aria-label="3층 R&D 사무실" @webglcontextlost="error = true" />
+            <canvas ref="room" :aria-label="tour.office" @webglcontextlost="error = true" />
             <div class="pins" ref="pins" v-show="overhead && numbers && !error">
                 <button
                     v-for="place in seats"
                     :key="place.id"
-                    :aria-label="seatNumber(place.id) + '번 자리'"
+                    :aria-label="messages.seatLabel(seatNumber(place.id))"
                     :aria-pressed="seat?.id === place.id"
                     @click="choose(place)"
                 >
@@ -92,7 +85,7 @@ onUnmounted(() => viewer?.dispose());
         </section>
 
         <header>
-            <a class="control" href="#" aria-label="시작 화면으로">
+            <a class="control" href="#" :aria-label="messages.home">
                 <svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7" /></svg>
             </a>
             <h1>R&amp;D CENTER <small>3F</small></h1>
@@ -103,43 +96,47 @@ onUnmounted(() => viewer?.dispose());
                 @click="toggleNumbers"
             >
                 <svg viewBox="0 0 24 24"><path d="M10 4 7 20m10-16-3 16M4 9h16M3 15h16" /></svg>
-                자리 번호
+                {{ tour.seats }}
             </button>
-            <button class="control start" v-if="!error" @click="startGame">게임 시작</button>
+            <button class="control start" v-if="!error" @click="startGame">{{ tour.start }}</button>
         </header>
 
         <div v-if="error" class="warning" role="alert">
-            <strong>3D 화면을 열 수 없어요.</strong>
-            <p>인터넷 연결과 브라우저의 WebGL 2 지원 여부를 확인해 주세요.</p>
-            <a href="#">시작 화면으로 돌아가기</a>
+            <strong>{{ tour.error }}</strong>
+            <p>{{ messages.officeHelp }}</p>
+            <a href="#">{{ tour.returnHome }}</a>
         </div>
-        <div v-else-if="!ready" class="warning" role="status">사무실을 준비하고 있어요…</div>
+        <div v-else-if="!ready" class="warning" role="status">{{ messages.officeLoading }}</div>
         <template v-else>
             <div class="tools control">
-                <button aria-label="시점 초기화" title="시점 초기화" @click="switchTo(camera)">
+                <button
+                    :aria-label="messages.resetView"
+                    :title="messages.resetView"
+                    @click="switchTo(camera)"
+                >
                     <svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7" /></svg>
                 </button>
-                <button aria-label="확대" @click="viewer?.zoom(1.2)">
+                <button :aria-label="messages.zoomIn" @click="viewer?.zoom(1.2)">
                     <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg>
                 </button>
-                <button aria-label="축소" @click="viewer?.zoom(1 / 1.2)">
+                <button :aria-label="messages.zoomOut" @click="viewer?.zoom(1 / 1.2)">
                     <svg viewBox="0 0 24 24"><path d="M5 12h14" /></svg>
                 </button>
             </div>
             <div class="destination control" v-if="seat" aria-live="polite">
-                <strong>{{ seatNumber(seat.id) }}번</strong>
-                <span v-if="arrived">David 도착</span>
+                <strong>{{ tour.destination(seatNumber(seat.id)) }}</strong>
+                <span v-if="arrived">{{ tour.arrived }}</span>
                 <button @click="walk" :disabled="walking">
-                    {{ walking ? '이동 중' : arrived ? '다시 걷기' : '입구에서 걷기' }}
+                    {{ walking ? tour.walking : arrived ? tour.walkAgain : tour.walk }}
                 </button>
-                <button aria-label="자리 선택 취소" @click="choose()">
+                <button :aria-label="tour.clear" @click="choose()">
                     <svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6" /></svg>
                 </button>
             </div>
             <footer>
-                <nav class="control" aria-label="사무실 시점">
+                <nav class="control" :aria-label="messages.officeViews">
                     <button
-                        v-for="[key, name] in views"
+                        v-for="(name, key) in tour.views"
                         :key="key"
                         :aria-pressed="camera === key"
                         @click="switchTo(key)"
@@ -150,13 +147,14 @@ onUnmounted(() => viewer?.dispose());
                 <p>
                     {{
                         camera === 'plan'
-                            ? '두 손가락 또는 오른쪽 버튼으로 이동'
+                            ? tour.pan
                             : overhead && numbers
-                              ? '번호를 선택해 이동 경로 확인'
-                              : '드래그로 둘러보기'
+                              ? tour.preview
+                              : tour.drag
                     }}
-                    · <span class="wheel">스크롤로 확대</span
-                    ><span class="touch">＋ / − 로 확대·축소</span>
+                    · <span class="wheel">{{ tour.wheel }}</span><span class="touch">{{
+                        tour.touch
+                    }}</span>
                 </p>
             </footer>
         </template>
@@ -466,6 +464,36 @@ canvas[data-walker] + .pins {
     h1 {
         display: none;
     }
+    .tour:lang(en) .destination {
+        gap: 6px;
+        padding: 4px 10px;
+    }
+}
+@media (max-width: 540px) {
+    .tour:lang(en) nav {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        width: calc(100% - 24px);
+        padding: 6px;
+    }
+    .tour:lang(en) nav button {
+        font-size: 13px;
+        height: 37px;
+    }
+    .tour:lang(en) footer p {
+        font-size: 12px;
+    }
+    .tour:lang(en) h1 {
+        font-size: 13px;
+    }
+    @media (min-height: 541px) {
+        .tour:lang(en) .tools {
+            bottom: calc(148px + max(12px, env(safe-area-inset-bottom)));
+        }
+        .tour:lang(en):not(.inside) .stage {
+            bottom: 177px;
+        }
+    }
 }
 @media (max-height: 540px) {
     .stage {
@@ -489,6 +517,20 @@ canvas[data-walker] + .pins {
     @media (max-width: 760px) {
         .destination {
             top: 60px;
+        }
+    }
+    @media (max-width: 540px) {
+        .tour:lang(en):not(.inside) .stage {
+            bottom: 94px;
+        }
+    }
+    @media (min-width: 541px) and (max-width: 760px) {
+        .tour:lang(en):has(.destination) h1 {
+            display: none;
+        }
+        .tour:lang(en) .destination {
+            top: calc(var(--gutter) - 4px);
+            left: 41%;
         }
     }
 }

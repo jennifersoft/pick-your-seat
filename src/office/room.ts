@@ -13,6 +13,7 @@ import {
     sideX
 } from './layout';
 import { blind, ceilingLight, floorboards, oak, painted } from './surfaces';
+import { snowyWindows } from './snow';
 import { coatStand, plant, visitorChair } from './fixtures';
 import { meetingArea, workstations } from './furniture';
 
@@ -83,7 +84,7 @@ function endWall(kit: Kit, p: Group, rear: boolean) {
     }
 }
 
-function windowWall(kit: Kit, wall: Group, blinds: boolean) {
+function windowWall(kit: Kit, wall: Group, glass: MeshBasicMaterial, blinds: boolean) {
     const { box, panel, cylinder } = kit;
     const shades = new MeshBasicMaterial({ map: blind() });
     kit.wall(wall, 0, height / 2, -0.077, depth, height, 0.15);
@@ -99,8 +100,8 @@ function windowWall(kit: Kit, wall: Group, blinds: boolean) {
             const sash = group(bay, j * 0.708, 1.54, 0.084);
             box(sash, 0xa59f94, 0, 0, 0, 0.707, 1.33, 0.018);
             box(sash, white, 0, 0, 0.016, 0.698, 1.32, 0.022);
-            panel(sash, kit.windowGlass, 0, 0, 0.03, 0.602, 1.219);
-            const drop = blinds ? 1.177 - ((i * 3 + j + 1) % 4) * 0.017 : 0.075;
+            panel(sash, glass, 0, 0, 0.03, 0.602, 1.219);
+            const drop = blinds ? 0.41 - ((i * 3 + j + 1) % 4) * 0.042 : 0.075;
             panel(sash, shades, 0, 0.607 - drop / 2, 0.041, 0.593, drop);
             for (const y of [0.601, 0.604 - drop]) {
                 box(sash, frame, 0, y, 0.05, 0.6, 0.016, 0.019);
@@ -356,8 +357,9 @@ export function createRoom(scene: Scene, kit: Kit) {
     const right = group(scene, sideX, 0, 0, -Math.PI / 2);
     endWall(kit, front, false);
     endWall(kit, rear, true);
-    windowWall(kit, left, false);
-    windowWall(kit, right, true);
+    const snow = snowyWindows();
+    windowWall(kit, left, snow.glass, false);
+    windowWall(kit, right, snow.glass, true);
     const roof = group(scene);
     ceiling(kit, roof);
     for (const wall of [front, rear, left, right, roof]) bake(wall, false);
@@ -400,5 +402,5 @@ export function createRoom(scene: Scene, kit: Kit) {
     visitorChair(kit, floorObjects);
     // The floor pass already contains static contact shadows. Keep live ones at full opacity.
     bake(floorObjects, true, kit.lighting ? 0.21 : 1);
-    return { front, rear, left, right, roof, walls, floorObjects };
+    return { front, rear, left, right, roof, walls, floorObjects, snowTime: snow.seconds };
 }

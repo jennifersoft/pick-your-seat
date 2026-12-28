@@ -17,6 +17,7 @@ export interface WalkPose {
 }
 
 const { smoothstep, clamp, lerp } = MathUtils;
+const walkingSpeed = 3.7; // metres per second on straight stretches
 
 export function createWalk(seat: Seat) {
     const path = routeTo(seat);
@@ -69,9 +70,10 @@ export function createWalk(seat: Seat) {
     }
     const budget = effort(last.start);
     const strides = Math.round(budget / 0.94);
+    const strideLength = budget / strides;
     const marks = [0];
     for (let i = 1; i < strides; i++) {
-        const target = (i * budget) / strides;
+        const target = i * strideLength;
         let low = 0,
             high = last.start;
         for (let n = 0; n < 18; n++) {
@@ -87,7 +89,10 @@ export function createWalk(seat: Seat) {
     // Right foot on even beats. Finish on the supporting leg so the other
     // foot can lead into the chair, including on mirrored routes.
     const firstBeat = (steps + (lateral > 0 ? 1 : 0)) % 2;
-    const approachMs = Math.min(5800, budget * 285);
+    // Give every stride the same cruising speed, including on the longest route.
+    // The short closing step takes a full beat to brake before the sidestep.
+    const beatMs = (strideLength / walkingSpeed) * 1000;
+    const approachMs = steps * beatMs;
     const sideMs = 550;
     const stopMs = approachMs + sideMs;
     const duration = stopMs + 485;

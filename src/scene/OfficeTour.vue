@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
 import { seatNumber } from '@/components/types';
 import { useSceneStore } from '@/stores/scene';
 import { seats, type Seat } from '@/office/layout';
@@ -36,9 +36,11 @@ function choose(next?: Seat) {
     walking.value = arrived.value = false;
     viewer?.select(next);
 }
-function switchTo(view: View) {
+async function switchTo(view: View) {
     choose();
     camera.value = view;
+    // Let the indoor layout resize before the first render, or the canvas is cleared again.
+    await nextTick();
     viewer?.switchView(view);
 }
 function walk() {

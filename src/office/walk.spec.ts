@@ -2,6 +2,22 @@ import { expect, it } from 'vitest';
 import { desk, dividerX, entranceGlass, partitions, routeTo, seats } from './layout';
 import { createWalk } from './walk';
 
+it('목적지와 관계없이 같은 속도로 출발하고 긴 경로에는 더 많은 시간을 쓴다', () => {
+    const routes = seats.map(createWalk);
+    const longest = routes[0]!; // 13번
+    const shortest = routes[6]!; // 01번
+    for (const route of routes) {
+        // Compare the shared first second, before some routes brake for the next turn.
+        for (let ms = 0; ms <= 1000; ms += 50) {
+            const gap = route.sample(ms).position.distanceTo(shortest.sample(ms).position);
+            expect(gap).toBeLessThan(0.01);
+        }
+        expect(route.approachMs).toBeGreaterThanOrEqual(shortest.approachMs);
+        if (route !== longest) expect(route.approachMs).toBeLessThan(longest.approachMs);
+    }
+    expect(longest.sample(shortest.duration).strength).toBe(1);
+});
+
 it.each(seats)('좌석 ID $id 입장부터 착석까지 연속적으로 움직인다', (seat) => {
     const { sample, duration } = createWalk(seat);
     const [x, z] = routeTo(seat)[0]!;
@@ -9,7 +25,6 @@ it.each(seats)('좌석 ID $id 입장부터 착석까지 연속적으로 움직�
     expect(start.position.toArray()).toEqual([x, 0, z]);
     expect(start).toMatchObject({ distance: 0, strength: 0, step: 0, settle: 0 });
     expect(sample(-1)).toEqual(start);
-    expect(duration).toBeLessThanOrEqual(6850);
 
     let prev = start;
     let maxMotion = 0,
@@ -22,7 +37,7 @@ it.each(seats)('좌석 ID $id 입장부터 착석까지 연속적으로 움직�
         minProgress = Math.min(minProgress, next.distance - prev.distance);
         prev = next;
     }
-    expect(maxMotion).toBeLessThan(0.1);
+    expect(maxMotion).toBeLessThan(0.065);
     expect(maxTurn).toBeLessThan(Math.PI / 8);
     expect(minProgress).toBeGreaterThanOrEqual(0);
 

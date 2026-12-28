@@ -121,7 +121,8 @@ export function createViewer(
     let selected: Seat | undefined;
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const working = new Map<Occupant, { seatId: number; start: number }>();
-    let nextDeskFrame = 0;
+    let lastBackgroundTick = -1;
+    let finished = false;
     let preview: Occupant | undefined;
     const previewDesks = new Map<number, DeskSetup>();
     const desks = seats.map(() => '');
@@ -190,7 +191,7 @@ export function createViewer(
 
     function draw(now: number) {
         frame = 0;
-        const walkTime = trip ? Math.max(0, now - trip.start) * trip.actor.pace : 0;
+        const walkTime = trip ? Math.max(0, now - trip.start) : 0;
         if (trip) {
             const { route, actor, seat, done } = trip;
             if (walkTime >= actor.duration(seat.id)) {
@@ -245,10 +246,14 @@ export function createViewer(
             model.rear.visible = dir.z > 0.06;
             if ((!trip && !reveal) || !game) anchorPins();
         }
-        // Limit background gestures to 20 fps without slowing walks or camera controls.
+        // Share the idle 20 fps budget. Snow never needs to reposition the seat labels.
+        const snowing =
+            !finished && !reduceMotion.matches && (model.left.visible || model.right.visible);
+        const tick = Math.floor(now / 50);
+        const backgroundFrame = tick !== lastBackgroundTick;
+        lastBackgroundTick = tick;
         let deskChanged = false;
-        if (working.size && !reduceMotion.matches && now >= nextDeskFrame) {
-            nextDeskFrame = now + 50;
+        if (working.size && !reduceMotion.matches && backgroundFrame) {
             for (const [actor, { seatId, start }] of working) {
                 const elapsed = Math.max(0, now - start);
                 if (game) {
@@ -263,9 +268,10 @@ export function createViewer(
                 }
             }
         }
-        if ((reveal || (working.size && !reduceMotion.matches)) && !frame)
+        if ((reveal || snowing || (working.size && !reduceMotion.matches)) && !frame)
             frame = requestAnimationFrame(draw);
-        if (dirty || trip || deskChanged) {
+        if (dirty || trip || deskChanged || (snowing && backgroundFrame)) {
+            if (snowing) model.snowTime.value = now / 1000;
             renderer.render(scene, camera);
             dirty = false;
         }
@@ -287,6 +293,7 @@ export function createViewer(
         else invalidate();
     }
     function finishGame() {
+        finished = true;
         restAtDesks();
         working.clear();
     }
@@ -448,7 +455,7 @@ export function createViewer(
         if (!trip) return;
         const { route, actor, name, seat } = trip;
         trip = undefined;
-        nextDeskFrame = 0;
+        lastBackgroundTick = -1;
         delete canvas.dataset.walker;
         const setup = sit(actor, name, seat, route);
         const now = performance.now();

@@ -39,13 +39,18 @@ test('사무실 시점, 13개 좌석, 창가·뒤편·중앙 이동과 게임 �
         await button('입구에서 걷기').click();
         await expect(button('이동 중')).toBeDisabled();
         await expect(canvas).toHaveAttribute('data-walker', 'david');
-        await page.clock.fastForward(7500);
+        await page.clock.fastForward(4000);
+        if (n !== '01') {
+            await expect(canvas).toHaveAttribute('data-walker', 'david');
+            await page.clock.fastForward(7000);
+        }
         await expect(canvas).not.toHaveAttribute('data-walker');
         await expect(seat).toHaveText('David');
         await expect(page.getByText('David 도착')).toBeVisible();
     }
 
-    // With the camera and seat markers fixed, the figure must move in the rendered scene.
+    // Freeze the snowfall so only the walking figure changes between frames.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await button('다시 걷기').click();
     await page.clock.fastForward(350);
     await expect(page.locator('.tour img[src*="/animate/"]')).toHaveCount(0);
@@ -57,18 +62,47 @@ test('사무실 시점, 13개 좌석, 창가·뒤편·중앙 이동과 게임 �
 
     await button('자리 선택 취소').click();
     await expect(canvas).not.toHaveAttribute('data-walker');
-    await page.clock.fastForward(7500);
+    await page.clock.fastForward(11000);
     await expect(button('07번 자리')).toHaveText('07');
     await button('07번 자리').click();
     await button('입구에서 걷기').click();
     await expect(canvas).toHaveAttribute('data-walker', 'david');
     await page.getByRole('link', { name: '시작 화면으로' }).click();
-    await page.clock.fastForward(7100);
+    await page.clock.fastForward(11000);
     await page.clock.resume();
     await page.getByText('시작하기', { exact: true }).click();
     await expect(page.locator('[data-seat]')).toHaveCount(13);
     await expect(page.locator('.member-item:enabled')).toHaveCount(13);
     expect(errors).toEqual([]);
+});
+
+test('창가에서는 창밖에만 눈이 내리고 평면과 동작 줄이기에서는 멈춘다', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const time = Date.UTC(2026, 0, 2);
+    await page.clock.install({ time });
+    await page.clock.pauseAt(time + 60_000);
+    await page.goto('./#office');
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    await button('창가').click();
+    await page.clock.fastForward(150);
+    const windowView = () => page.screenshot({ clip: { x: 640, y: 240, width: 470, height: 160 } });
+    const desks = () => page.screenshot({ clip: { x: 200, y: 480, width: 1000, height: 240 } });
+    const outside = await windowView();
+    const inside = await desks();
+    await page.clock.fastForward(800);
+    expect((await windowView()).equals(outside)).toBe(false);
+    expect((await desks()).equals(inside)).toBe(true);
+
+    const canvas = page.locator('.tour canvas');
+    for (const view of ['평면', '창가']) {
+        if (view === '창가') await page.emulateMedia({ reducedMotion: 'reduce' });
+        await button(view).click();
+        await page.clock.fastForward(150);
+        const still = await canvas.screenshot();
+        await page.clock.fastForward(800);
+        expect((await canvas.screenshot()).equals(still)).toBe(true);
+    }
 });
 
 test('모바일에서 조명 파일 하나가 누락돼도 기본 재질로 자리를 뽑을 수 있다', async ({ page }) => {

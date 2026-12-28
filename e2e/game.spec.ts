@@ -26,6 +26,21 @@ async function pauseGameClock(page: Page) {
     await page.clock.pauseAt(time + 60_000);
 }
 
+async function drawFirstEmptySeat(page: Page, name: string) {
+    const member = page.locator(`button[data-name="${name}"]`);
+    await expect(member).toBeEnabled();
+    // Override only the draw, leaving Three.js and any WebGL retries untouched.
+    await member.evaluate((button) => {
+        const random = Math.random;
+        try {
+            Math.random = () => 0;
+            button.click();
+        } finally {
+            Math.random = random;
+        }
+    });
+}
+
 async function checkCharacter(page: Page, name: string) {
     const character = page.locator('.member-action canvas');
     await expect(character).toBeVisible();
@@ -167,7 +182,7 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 오프라인 좌
             expect((await character.screenshot()).equals(first)).toBe(false);
         }
         if (i === 0 || i === 12) {
-            await page.clock.fastForward(7000);
+            await page.clock.fastForward(10000);
         } else {
             await button('이동 건너뛰기').click();
         }
@@ -282,6 +297,8 @@ test('착석 5초 이후에도 동작을 이어가고 동작 줄이기를 켜면
     await button('카드 확인').click();
     await button('다음 멤버').click();
 
+    // Keep snow out of the image comparison so only the seated member can move.
+    await button('평면').click();
     const canvas = page.locator('.game-board canvas');
     await page.clock.fastForward(5500);
     const seated = await canvas.screenshot();
@@ -327,6 +344,23 @@ test('작은 화면의 멤버 패널은 동작 줄이기를 따르고 3D 연결�
     await expect(page.locator('.game-board canvas')).not.toHaveAttribute('data-revealing');
 });
 
+test('걸음걸이가 다른 두 멤버가 13번 자리에 같은 시간에 도착한다', async ({ page }) => {
+    await pauseGameClock(page);
+    const canvas = page.locator('.game-board canvas');
+    for (const name of ['potato', 'albert']) {
+        await page.goto('./');
+        await page.getByRole('button', { name: '시작하기' }).click();
+        await drawFirstEmptySeat(page, name);
+        await expect(canvas).toHaveAttribute('data-walker', name);
+        // The longest walk includes a sidestep and finishes settling at 10.6 s.
+        await page.clock.fastForward(10500);
+        await expect(canvas).toHaveAttribute('data-walker', name);
+        await page.clock.fastForward(200);
+        await expect(canvas).not.toHaveAttribute('data-walker');
+        await expect(page.locator('[data-seat="0"]')).toHaveAttribute('data-member', name);
+    }
+});
+
 test('모바일에서 3D 재시도 시 착석한 멤버와 이동 중인 멤버의 자리를 유지한다', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await pauseGameClock(page);
@@ -343,16 +377,7 @@ test('모바일에서 3D 재시도 시 착석한 멤버와 이동 중인 멤버�
     await checkCharacter(page, 'yoha');
     const id = await yoha.getAttribute('data-seat');
     await button('다음 멤버').click();
-    // Pick the first empty seat for David without affecting Three.js or the retry.
-    await page.locator('[data-name="david"]').evaluate((member) => {
-        const random = Math.random;
-        try {
-            Math.random = () => 0;
-            member.click();
-        } finally {
-            Math.random = random;
-        }
-    });
+    await drawFirstEmptySeat(page, 'david');
     await expect(canvas).toHaveAttribute('data-walker', 'david');
     await page.clock.fastForward(500);
     await canvas.dispatchEvent('webglcontextlost');

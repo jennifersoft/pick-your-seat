@@ -26,23 +26,6 @@ import castUrl from './members.glb?url';
 
 let pending: Promise<Cast> | undefined;
 
-// Scale the shared clock for the path and the skeleton together to keep foot contact.
-const pace: Record<MemberName, number> = {
-    aaron: 0.98,
-    aiden: 1.035,
-    albert: 0.965,
-    alvin: 0.99,
-    arnold: 1.005,
-    chalse: 1.04,
-    david: 1,
-    kevin: 0.975,
-    potato: 1.055,
-    ryan: 0.985,
-    sam: 1.025,
-    taylor: 1.05,
-    yoha: 0.995
-};
-
 // Defer the download until the first visit to the office. Both viewports use
 // the same decoded geometry and tracks. A failed request can be retried.
 export function loadCharacters() {
@@ -276,6 +259,6 @@ export async function parseCharacters(buffer: ArrayBuffer) {
             sample(waving ? wave : walks[0]!, waving ? seconds % wave.duration : 0);
         }
 
-        return { root, mesh, pose, sit, duration, greet, atDesk, work, pace: pace[name] };
+        return { root, mesh, pose, sit, duration, greet, atDesk, work };
     };
 }

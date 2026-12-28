@@ -4,7 +4,19 @@ import { EVENT_CARD, MemberStep, NAMES, SceneStep } from '@/components/types';
 import { useSceneStore } from '../scene';
 
 afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
+});
+
+it('새해가 되어도 게임을 시작한 연도를 유지하고 새 게임에서만 갱신한다', () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 31, 23, 59, 59) });
+    const scene = useSceneStore(createPinia());
+    scene.startGame();
+    vi.advanceTimersByTime(1000);
+    expect(scene.playYear).toBe(2026);
+    scene.reset();
+    scene.startGame();
+    expect(scene.playYear).toBe(2027);
 });
 
 it('빈자리 중 마지막 자리를 뽑으면 중앙 좌석 카드가 나오고 확인 후 다음 멤버를 받는다', () => {

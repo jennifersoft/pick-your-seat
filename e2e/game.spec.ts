@@ -21,7 +21,7 @@ const cards = [
 
 async function pauseGameClock(page: Page) {
     // Pause before navigation so a slow WebGL startup cannot overshoot pauseAt.
-    const time = Date.UTC(2026, 0, 1);
+    const time = Date.UTC(2026, 0, 2);
     await page.clock.install({ time });
     await page.clock.pauseAt(time + 60_000);
 }
@@ -35,22 +35,56 @@ async function checkCharacter(page: Page, name: string) {
     return character;
 }
 
-async function checkDownload(page: Page) {
+async function checkDownloads(page: Page) {
+    const shared = page.getByRole('button', { name: '공유용', exact: true });
+    const entrance = page.getByRole('button', { name: '입구 안내용', exact: true });
+    const print = page.getByRole('button', { name: '인쇄', exact: true });
     const link = page.getByRole('link', { name: '이미지 내려받기' });
-    await expect(link).toHaveAttribute('href', /^data:image\/png;base64,/);
-    const pendingDownload = page.waitForEvent('download');
-    await link.click();
-    const download = await pendingDownload;
-    expect(download.suggestedFilename()).toBe('jennifer-rnd-seats.png');
-    const png = await readFile(await download.path());
-    expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
-    expect(png.readUInt32BE(16)).toBe(872);
-    expect(png.readUInt32BE(20)).toBe(672);
-    expect(png.length).toBeGreaterThan(20_000);
     const preview = page.getByAltText('좌석 배치도 미리보기');
-    expect(await preview.getAttribute('src')).toBe(
-        'data:image/png;base64,' + png.toString('base64')
-    );
+    async function downloadChart(filename: string, width: number, height: number) {
+        await expect(link).toHaveAttribute('download', filename);
+        await expect(link).toBeInViewport({ ratio: 1 });
+        const pendingDownload = page.waitForEvent('download');
+        await link.click();
+        const download = await pendingDownload;
+        expect(download.suggestedFilename()).toBe(filename);
+        const png = await readFile(await download.path());
+        expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+        expect(png.readUInt32BE(16)).toBe(width);
+        expect(png.readUInt32BE(20)).toBe(height);
+        expect(png.length).toBeGreaterThan(20_000);
+        const url = 'data:image/png;base64,' + png.toString('base64');
+        expect((await link.getAttribute('href')) === url, filename).toBe(true);
+        expect((await preview.getAttribute('src')) === url, filename).toBe(true);
+        return url;
+    }
+
+    for (const control of [shared, entrance, page.getByRole('button', { name: '게임 다시하기' })]) {
+        await expect(control).toBeVisible();
+        await expect(control).toBeInViewport({ ratio: 1 });
+    }
+    await expect(shared).toHaveAttribute('aria-pressed', 'true');
+    await expect(entrance).toHaveAttribute('aria-pressed', 'false');
+    await expect(print).toHaveCount(0);
+    const original = await downloadChart('jennifer-rnd-seats-2026.png', 872, 672);
+    await entrance.click();
+    await expect(shared).toHaveAttribute('aria-pressed', 'false');
+    await expect(entrance).toHaveAttribute('aria-pressed', 'true');
+    const poster = await downloadChart('jennifer-rnd-seats-entrance-2026.png', 3508, 2480);
+    await expect(print).toBeInViewport({ ratio: 1 });
+    await page.emulateMedia({ media: 'print' });
+    await expect(page.locator('#app')).toBeHidden();
+    const sheet = page.locator('.entrance-print');
+    await expect(sheet).toBeVisible();
+    expect((await sheet.getAttribute('src')) === poster).toBe(true);
+    await page.emulateMedia({ media: 'screen' });
+    await shared.click();
+    await expect(sheet).toHaveCount(0);
+    await expect(shared).toHaveAttribute('aria-pressed', 'true');
+    await expect(entrance).toHaveAttribute('aria-pressed', 'false');
+    await expect(link).toHaveAttribute('download', 'jennifer-rnd-seats-2026.png');
+    expect((await link.getAttribute('href')) === original).toBe(true);
+    expect((await preview.getAttribute('src')) === original).toBe(true);
 }
 
 test('입체 시점은 출입문과 생수대 쪽 폭이 같고 회전 후에도 등각 구도로 초기화된다', async ({
@@ -204,7 +238,13 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 오프라인 좌
             }, compact)
         )
         .toBe(13);
-    await test.step('오프라인 좌석표 내려받기', () => checkDownload(page), { timeout: 15_000 });
+    await test.step(
+        '오프라인에서 공유용과 입구 안내용 좌석표 내려받기',
+        () => checkDownloads(page),
+        {
+            timeout: 15_000
+        }
+    );
     await page.context().setOffline(false);
     await button('게임 다시하기').click();
     await expect(start).toBeVisible();

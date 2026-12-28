@@ -21,6 +21,7 @@ export const SEATS_CARD = [
 
 export const useSceneStore = defineStore('scene', () => {
     const sceneStep = ref(SceneStep.Intro);
+    const playYear = ref<number | null>(null);
     const playerStep = ref(MemberStep.Ready);
     const goingSeatIndex = ref<number>(-1);
     const cardOrNull = ref<Card | null>(null);
@@ -30,6 +31,7 @@ export const useSceneStore = defineStore('scene', () => {
 
     const reset = () => {
         sceneStep.value = SceneStep.Intro;
+        playYear.value = null;
         playerStep.value = MemberStep.Ready;
         goingSeatIndex.value = -1;
         currentPlayerNameOrNull.value = null;
@@ -41,6 +43,7 @@ export const useSceneStore = defineStore('scene', () => {
         cardOrNull.value = null;
     };
     const startGame = () => {
+        playYear.value = new Date().getFullYear();
         sceneStep.value = SceneStep.Office;
     };
 
@@ -79,6 +82,7 @@ export const useSceneStore = defineStore('scene', () => {
 
     return {
         sceneStep,
+        playYear,
         startGame,
         seats,
         seatsFull,

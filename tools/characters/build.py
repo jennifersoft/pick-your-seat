@@ -124,11 +124,11 @@ def read_logo():
     flat.calc_loop_triangles()
     xx = [v.co.x for v in flat.vertices]
     yy = [v.co.y for v in flat.vertices]
-    k = 0.312 / (max(xx) - min(xx))
-    pairs = [
-        ((x - (min(xx) + max(xx)) * 0.5) * k, 1.167 + (y - (min(yy) + max(yy)) * 0.5) * k)
-        for x, y in zip(xx, yy)
-    ]
+    # Center the artwork in units of its width, keeping the original aspect ratio.
+    cx = (min(xx) + max(xx)) * 0.5
+    cy = (min(yy) + max(yy)) * 0.5
+    width = max(xx) - min(xx)
+    pairs = [((x - cx) / width, (y - cy) / width) for x, y in zip(xx, yy)]
     faces = [
         tuple(tri.vertices) if tri.normal.z > 0 else tuple(reversed(tri.vertices))
         for tri in flat.loop_triangles
@@ -152,7 +152,12 @@ def shirt_print(name, tee):
     cloth = next(x for x in tee.children if x.name.startswith('T-shirt'))
     bvh = BVHTree.FromObject(cloth, bpy.context.evaluated_depsgraph_get())
 
-    def front(x, z, offset):
+    # Positive X is the wearer's left. Place both layers below the collar.
+    logo_width = 0.128
+
+    def front(u, v, offset):
+        x = 0.100 + u * logo_width
+        z = 1.215 + v * logo_width
         p = bvh.ray_cast((x, -0.4, z), (0, 1, 0))[0]
         return x, p.y - offset, z
 
@@ -160,21 +165,21 @@ def shirt_print(name, tee):
     if name in ('aaron', 'aiden', 'alvin', 'chalse', 'kevin', 'sam'):
         verts = []
         faces = []
-        for z, width in [
-            (1.115, 0.163),
-            (1.121, 0.173),
-            (1.136, 0.178),
-            (1.201, 0.178),
-            (1.216, 0.173),
-            (1.222, 0.163),
+        for v, half_width in [
+            (-0.17, 0.52),
+            (-0.15, 0.555),
+            (-0.10, 0.57),
+            (0.10, 0.57),
+            (0.15, 0.555),
+            (0.17, 0.52),
         ]:
             for i in range(21):
                 j = len(verts)
-                verts.append(front((i / 10 - 1) * width, z, 0.003))
+                verts.append(front((i / 10 - 1) * half_width, v, 0.003))
                 if i and j > 21:
                     faces.append((j - 22, j - 21, j, j - 1))
         sc.mesh('Logo patch', verts, faces, backing, tee)
-    sc.mesh('JENNIFER', [front(x, z, 0.007) for x, z in logo], letters, white, tee)
+    sc.mesh('JENNIFER', [front(u, v, 0.007) for u, v in logo], letters, white, tee)
 
 
 def fabric(name, item):

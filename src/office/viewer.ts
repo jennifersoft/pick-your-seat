@@ -18,10 +18,12 @@ import {
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createKit, disposeModel } from './model';
 import { createRoom } from './room';
-import { createOccupant } from './occupant';
+import type { Cast, Occupant } from './occupant';
 import { createWalk } from './walk';
 import type { MemberName } from '@/components/types';
 import { room, routeTo, seats, type Seat } from './layout';
+
+export { loadCharacters } from './occupant';
 
 const viewpoints = {
     entrance: { position: [room.entranceX + 0.19, 1.58, -6.06], target: [-1.01, 1.12, 2.2] },
@@ -37,6 +39,7 @@ export type View = 'overview' | 'plan' | keyof typeof viewpoints;
 export function createViewer(
     canvas: HTMLCanvasElement,
     pins: HTMLElement[],
+    createOccupant: Cast,
     game?: { seats: readonly (MemberName | null)[] }
 ) {
     const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -100,10 +103,10 @@ export function createViewer(
         dirty = true;
     let selected: Seat | undefined;
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let preview: ReturnType<typeof createOccupant> | undefined;
+    let preview: Occupant | undefined;
     let trip:
         | {
-              actor: ReturnType<typeof createOccupant>;
+              actor: Occupant;
               route: ReturnType<typeof createWalk>;
               seat: Seat;
               start: number;
@@ -155,13 +158,13 @@ export function createViewer(
         if (trip) {
             const { route, actor, seat, start, done } = trip;
             const elapsed = now - start;
-            if (elapsed >= route.duration) {
+            if (elapsed >= actor.duration(seat.id)) {
                 finishWalk();
                 done();
                 return;
             }
             const pose = route.sample(elapsed);
-            actor.pose(pose, seat.id);
+            actor.pose(pose, seat.id, elapsed);
             if (game) {
                 if (view === 'overview' && !reduceMotion.matches) {
                     // Follow the current player, without revealing the destination.
@@ -308,20 +311,22 @@ export function createViewer(
         switchView(view === 'plan' ? 'plan' : 'overview');
         select(game ? undefined : seat);
         orbit.enabled = !game;
-        // The tour reuses one unbatched David across retries and cancellations.
-        const actor = preview ?? createOccupant(scene, kit, name);
+        // The tour reuses one David rig across retries and cancellations.
+        const actor = preview ?? createOccupant(scene, name, kit);
         if (!game) preview = actor;
         actor.root.visible = true;
-        trip = { actor, route: createWalk(seat), seat, start: performance.now(), done };
+        const route = createWalk(seat);
+        actor.pose(route.sample(0), seat.id, 0);
+        trip = { actor, route, seat, start: performance.now(), done };
         canvas.dataset.walker = name;
         invalidate();
     }
 
-    function sit(actor: ReturnType<typeof createOccupant>, seat: Seat, route = createWalk(seat)) {
-        actor.pose(route.sample(route.duration), seat.id);
+    function sit(actor: Occupant, seat: Seat, route = createWalk(seat)) {
+        actor.sit(route.sample(route.duration), seat.id);
         labels[seat.id]!.y = 1.78;
         if (game) {
-            kit.bake(actor.root);
+            actor.mesh.castShadow = true;
             renderer.shadowMap.needsUpdate = true;
         }
     }
@@ -390,7 +395,7 @@ export function createViewer(
     if (game) {
         for (const seat of seats) {
             const name = game.seats[seat.id];
-            if (name) sit(createOccupant(scene, kit, name), seat);
+            if (name) sit(createOccupant(scene, name, kit), seat);
         }
     }
     orbit.addEventListener('change', invalidate);

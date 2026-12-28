@@ -18,11 +18,13 @@ let viewer: ReturnType<typeof createViewer> | undefined;
 
 onMounted(async () => {
     try {
-        const { createViewer } = await import('@/office/viewer');
+        const { createViewer, loadCharacters } = await import('@/office/viewer');
+        const cast = await loadCharacters();
         if (!canvas.value) return;
         viewer = createViewer(
             canvas.value,
             Array.from(pins.value!.querySelectorAll('[data-seat]')),
+            cast,
             { seats: seats.value }
         );
         if (walking.value) startWalk();

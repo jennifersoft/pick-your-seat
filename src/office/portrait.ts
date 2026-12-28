@@ -1,11 +1,9 @@
 import { DirectionalLight, HemisphereLight, OrthographicCamera, Scene, WebGLRenderer } from 'three';
 import type { MemberName } from '@/components/types';
-import { createShapeKit, disposeModel } from './model';
-import { createOccupant } from './occupant';
+import type { Cast, Occupant } from './occupant';
+export { loadCharacters } from './occupant';
 
-// One small, transparent viewport for the whole draw. The office camera can move
-// independently, and batching a seated member never freezes this copy of the rig.
-export function createPortrait(canvas: HTMLCanvasElement) {
+export function createPortrait(canvas: HTMLCanvasElement, createOccupant: Cast) {
     const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true });
     const scene = new Scene();
     const camera = new OrthographicCamera(-1.1, 1.1, 1.1, -1.1, 0.1, 12);
@@ -18,7 +16,7 @@ export function createPortrait(canvas: HTMLCanvasElement) {
     scene.add(key, rim, new HemisphereLight(0xfffaff, 0xd4d9ed, 1.5));
 
     let member: MemberName | null = null;
-    let actor: ReturnType<typeof createOccupant> | undefined;
+    let actor: Occupant | undefined;
     let waving = false;
     let start = 0;
     let frame = 0;
@@ -51,7 +49,7 @@ export function createPortrait(canvas: HTMLCanvasElement) {
     function clearActor() {
         if (!actor) return;
         actor.root.removeFromParent();
-        disposeModel(actor.root);
+        actor.mesh.skeleton.dispose();
         actor = undefined;
     }
 
@@ -59,7 +57,7 @@ export function createPortrait(canvas: HTMLCanvasElement) {
         show(name: MemberName | null, animate: boolean) {
             if (name !== member) {
                 clearActor();
-                if (name) actor = createOccupant(scene, createShapeKit(2), name);
+                if (name) actor = createOccupant(scene, name);
                 start = performance.now();
                 member = name;
             }

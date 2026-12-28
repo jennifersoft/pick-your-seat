@@ -30,7 +30,7 @@ test('사무실 시점, 13개 좌석, 창가·뒤편·중앙 이동과 게임 �
         await button('입구에서 걷기').click();
         await expect(button('이동 중')).toBeDisabled();
         await expect(canvas).toHaveAttribute('data-walker', 'david');
-        await page.clock.fastForward(7000);
+        await page.clock.fastForward(7500);
         await expect(canvas).not.toHaveAttribute('data-walker');
         await expect(seat).toHaveText('David');
         await expect(page.getByText('David 도착')).toBeVisible();
@@ -48,7 +48,7 @@ test('사무실 시점, 13개 좌석, 창가·뒤편·중앙 이동과 게임 �
 
     await button('자리 선택 취소').click();
     await expect(canvas).not.toHaveAttribute('data-walker');
-    await page.clock.fastForward(7000);
+    await page.clock.fastForward(7500);
     await expect(button('07번 자리')).toHaveText('07');
     await button('07번 자리').click();
     await button('입구에서 걷기').click();

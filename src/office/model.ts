@@ -7,6 +7,7 @@ import {
     CatmullRomCurve3,
     Group,
     InstancedMesh,
+    SkinnedMesh,
     Mesh,
     MeshBasicMaterial,
     MeshStandardMaterial,
@@ -36,7 +37,6 @@ export function group(parent: Object3D, x = 0, y = 0, z = 0, rotation = 0) {
     return part;
 }
 
-// The member portrait needs the same shapes without generating the room textures.
 export function createKit() {
     const shapes = createShapeKit();
     const oakTop = new MeshStandardMaterial({ map: oak(5), color: 0xf6cd8d });
@@ -77,12 +77,12 @@ export function createKit() {
 }
 export type Kit = ReturnType<typeof createKit>;
 
-export function createShapeKit(detail = 1) {
+function createShapeKit() {
     const unit = new BoxGeometry();
     const tube = new CylinderGeometry(1, 1, 1, 24);
     const wire = new CylinderGeometry(1, 1, 1, 6);
     const ringShape = new TorusGeometry(1, 0.075, 6, 36);
-    const ball = new SphereGeometry(1, 10 * detail, 7 * detail);
+    const ball = new SphereGeometry(1, 10, 7);
     const face = new PlaneGeometry();
     const curves = new Map<string, BufferGeometry>();
     const colors = new Map<number, MeshStandardMaterial>();
@@ -129,7 +129,7 @@ export function createShapeKit(detail = 1) {
     ) {
         if (r) {
             const key = [w, h, d, r].join(',');
-            if (!curves.has(key)) curves.set(key, new RoundedBoxGeometry(w, h, d, detail, r));
+            if (!curves.has(key)) curves.set(key, new RoundedBoxGeometry(w, h, d, 1, r));
             return add(p, curves.get(key)!, c, x, y, z);
         }
         const part = add(p, unit, c, x, y, z);
@@ -238,13 +238,13 @@ export function createShapeKit(detail = 1) {
     }
     return { ring, cable, add, box, oval, cylinder, panel, rod, contact, bake };
 }
-export type ShapeKit = ReturnType<typeof createShapeKit>;
 
 export function disposeModel(root: Object3D) {
     const resources = new Set<Material | Texture | BufferGeometry | InstancedMesh>();
     root.traverse((obj) => {
         if (!(obj instanceof Mesh)) return;
         if (obj instanceof InstancedMesh) resources.add(obj);
+        if (obj instanceof SkinnedMesh) obj.skeleton.dispose();
         resources.add(obj.geometry);
         resources.add(obj.material);
         if (obj.material.map) resources.add(obj.material.map);

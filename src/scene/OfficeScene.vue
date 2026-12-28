@@ -42,7 +42,7 @@ onUnmounted(() => music.pause());
             </header>
             <div v-if="room === 'error'" class="message" role="alert">
                 <strong>3D 사무실을 열 수 없어요.</strong>
-                <p>브라우저에서 WebGL 2를 사용할 수 있는지 확인해 주세요.</p>
+                <p>인터넷 연결과 브라우저의 WebGL 2 지원 여부를 확인해 주세요.</p>
                 <button @click="room = 'loading'">다시 시도</button>
             </div>
             <Office3D v-else @ready="room = 'ready'" @unavailable="room = 'error'" />

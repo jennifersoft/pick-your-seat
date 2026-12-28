@@ -271,3 +271,22 @@ test('모바일에서 3D 재시도 시 착석한 멤버와 이동 중인 멤버�
     await expect(page.locator('.member-item:disabled')).toHaveCount(2);
     await expect(page.locator('.member-item:enabled')).toHaveCount(11);
 });
+
+test('캐릭터 파일 로드 실패 후 다시 시도하면 사무실과 패널이 한 파일을 공유한다', async ({
+    page
+}) => {
+    let requests = 0;
+    await page.route('**/*.glb', (route) => {
+        requests++;
+        return requests === 1 ? route.abort() : route.continue();
+    });
+    await page.goto('./');
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    await button('시작하기').click();
+    await expect(page.getByRole('alert')).toContainText('인터넷 연결');
+    await expect(page.locator('.member-item:disabled')).toHaveCount(13);
+    await button('다시 시도').click();
+    await page.locator('[data-name="david"]').click();
+    await checkCharacter(page, 'david');
+    expect(requests).toBe(2);
+});

@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
 import { seatNumber } from '@/components/types';
 import { useSceneStore } from '@/stores/scene';
 import { seats, type Seat } from '@/office/layout';
-import { createViewer, type View } from '@/office/viewer';
+import { createViewer, loadCharacters, type View } from '@/office/viewer';
 
 const views = [
     ['overview', '전체'],
@@ -26,6 +26,7 @@ function startGame() {
 const walking = ref(false);
 const arrived = ref(false);
 const error = ref(false);
+const ready = ref(false);
 const seat = ref<Seat>();
 const canvas = useTemplateRef('room');
 const pins = useTemplateRef('pins');
@@ -53,9 +54,16 @@ function toggleNumbers() {
     numbers.value = !numbers.value;
     if (!numbers.value) choose();
 }
-onMounted(() => {
+onMounted(async () => {
     try {
-        viewer = createViewer(canvas.value!, Array.from(pins.value!.querySelectorAll('button')));
+        const cast = await loadCharacters();
+        if (!canvas.value) return;
+        viewer = createViewer(
+            canvas.value,
+            Array.from(pins.value!.querySelectorAll('button')),
+            cast
+        );
+        ready.value = true;
     } catch (cause) {
         error.value = true;
         console.error('Could not load 3D office', cause);
@@ -88,7 +96,7 @@ onUnmounted(() => viewer?.dispose());
             <h1>R&amp;D CENTER <small>3F</small></h1>
             <button
                 class="control numbers"
-                v-if="overhead && !error"
+                v-if="overhead && ready && !error"
                 :aria-pressed="numbers"
                 @click="toggleNumbers"
             >
@@ -100,9 +108,10 @@ onUnmounted(() => viewer?.dispose());
 
         <div v-if="error" class="warning" role="alert">
             <strong>3D 화면을 열 수 없어요.</strong>
-            <p>WebGL 2를 지원하는 브라우저에서 다시 시도해 주세요.</p>
+            <p>인터넷 연결과 브라우저의 WebGL 2 지원 여부를 확인해 주세요.</p>
             <a href="#">시작 화면으로 돌아가기</a>
         </div>
+        <div v-else-if="!ready" class="warning" role="status">사무실을 준비하고 있어요…</div>
         <template v-else>
             <div class="tools control">
                 <button aria-label="시점 초기화" title="시점 초기화" @click="switchTo(camera)">

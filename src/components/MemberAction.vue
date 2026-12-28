@@ -34,9 +34,10 @@ watchPostEffect(async (onCleanup) => {
             cancelled = true;
         });
         try {
-            const { createPortrait } = await import('@/office/portrait');
+            const { createPortrait, loadCharacters } = await import('@/office/portrait');
+            const cast = await loadCharacters();
             if (cancelled || !canvas.value) return;
-            portrait = createPortrait(canvas.value);
+            portrait = createPortrait(canvas.value, cast);
         } catch (cause) {
             console.warn('멤버의 3D 캐릭터를 표시하지 못했습니다.', cause);
             unavailable.value = true;

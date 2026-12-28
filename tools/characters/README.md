@@ -1,0 +1,26 @@
+# Blender 캐릭터 제작
+
+게임은 [members.glb](../../src/office/members.glb)에 담긴 멤버별 메시 13개와 공통 뼈대를 사용합니다. 사무실과 멤버 패널은 메시와 애니메이션을 공유하고 각자의 뼈대로 따로 재생합니다. 일반적인 개발과 배포에는 Blender가 필요하지 않습니다.
+
+## 모델과 동작 변경
+
+- 몸, 얼굴, 손, 신발의 형태는 `sculpt.py`, 머리와 안경은 `heads.py`, 옷과 색상은 `clothes.py`에서 정합니다.
+- `build.py`는 [제니퍼 로고](https://jennifersoft.com/ko/wp-content/themes/jennifer2019/images/common/jennifer-logo-gnb-white.svg)의 로컬 SVG를 옷 표면에 맞춘 뒤 캐릭터와 함께 내보냅니다.
+- `routes.mjs`가 [게임 이동 경로](../../src/office/walk.ts)를 초당 30회 샘플링합니다. `motion.py`는 그 시점의 보폭, 시선, 옆걸음과 착석 동작을 기록합니다. 경로나 의자 위치가 바뀌면 모델을 다시 생성하세요.
+- Blender의 `Seat00`부터 `Seat12`는 [좌석 배열](../../src/office/layout.ts)의 인덱스를 따릅니다. 예를 들어 화면의 5번 자리는 `Seat10`, 프린터 앞 7번 자리는 `Seat12`입니다. 사무실 안의 위치와 진행 방향은 게임이 적용합니다. `Greet`는 패널에서 반복하는 1초 인사 동작입니다.
+
+## 다시 만들기
+
+저장소 루트에서 `npm ci` 후 실행합니다. Blender 5.3과 gltfpack 1.3.0을 사용했습니다. Blender 실행 파일이 PATH에 없다면 아래의 `blender`를 실행 파일 경로로 바꾸세요.
+
+```sh
+output="$(mktemp -d)"
+node tools/characters/routes.mjs "$output/routes.json"
+CHARACTER_ROUTES="$output/routes.json" blender -b --factory-startup --python-exit-code 1 \
+    -P tools/characters/build.py -- "$output"
+npx --yes gltfpack@1.3.0 -i "$output/members.glb" -o src/office/members.glb \
+    -cc -kn -ce ext -vpf -si 0.35 -se 0.003 -sv -slb
+npm run check
+```
+
+편집용 `members.blend`는 임시 출력 폴더에 생성됩니다. 처음에는 David만 보입니다. 아웃라이너에서 David를 숨기고 확인할 멤버를 표시한 뒤 Rig의 액션을 선택하세요. 최종 GLB는 옷의 글자 윤곽과 노드 이름을 유지한 채 압축하며 Vite가 파일명에 해시를 붙여 배포합니다.

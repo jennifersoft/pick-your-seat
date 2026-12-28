@@ -104,6 +104,7 @@ export function createViewer(
     let selected: Seat | undefined;
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const working = new Map<Occupant, { seatId: number; start: number }>();
+    let nextDeskFrame = 0;
     let preview: Occupant | undefined;
     let trip:
         | {
@@ -198,14 +199,23 @@ export function createViewer(
             model.rear.visible = dir.z > 0.06;
             if (!trip || !game) anchorPins();
         }
-        // Animate only recent arrivals, then stop requesting frames while idle.
-        const typing = working.size > 0;
-        for (const [actor, { seatId, start }] of working) {
-            const elapsed = reduceMotion.matches ? 0 : Math.max(0, now - start);
-            if (!actor.atDesk(seatId, elapsed) || reduceMotion.matches) working.delete(actor);
+        // Limit background gestures to 20 fps without slowing walks or camera controls.
+        let deskChanged = false;
+        if (working.size && !reduceMotion.matches && now >= nextDeskFrame) {
+            nextDeskFrame = now + 50;
+            for (const [actor, { seatId, start }] of working) {
+                const elapsed = Math.max(0, now - start);
+                if (game) {
+                    if (actor.work(seatId, elapsed)) deskChanged = true;
+                } else {
+                    // The tour still previews just one seated action.
+                    if (!actor.atDesk(seatId, elapsed)) working.delete(actor);
+                    deskChanged = true;
+                }
+            }
         }
-        if (working.size && !frame) frame = requestAnimationFrame(draw);
-        if (dirty || trip || typing) {
+        if (working.size && !reduceMotion.matches && !frame) frame = requestAnimationFrame(draw);
+        if (dirty || trip || deskChanged) {
             renderer.render(scene, camera);
             dirty = false;
         }
@@ -213,6 +223,21 @@ export function createViewer(
     function invalidate() {
         dirty = true;
         if (!frame) frame = requestAnimationFrame(draw);
+    }
+    function restAtDesks() {
+        for (const [actor, { seatId }] of working) {
+            if (game) actor.work(seatId, 0);
+            else actor.atDesk(seatId, 0);
+        }
+        invalidate();
+    }
+    function motionChanged() {
+        if (reduceMotion.matches) restAtDesks();
+        else invalidate();
+    }
+    function finishGame() {
+        restAtDesks();
+        working.clear();
     }
     function resize() {
         const w = Math.max(1, canvas.clientWidth);
@@ -336,6 +361,8 @@ export function createViewer(
     function sit(actor: Occupant, seat: Seat, route = createWalk(seat)) {
         actor.sit(route.sample(route.duration), seat.id);
         labels[seat.id]!.y = 1.78;
+        if (game || !reduceMotion.matches)
+            working.set(actor, { seatId: seat.id, start: performance.now() });
         if (game) {
             actor.mesh.castShadow = true;
             renderer.shadowMap.needsUpdate = true;
@@ -348,8 +375,6 @@ export function createViewer(
         trip = undefined;
         delete canvas.dataset.walker;
         sit(actor, seat, route);
-        if (!reduceMotion.matches)
-            working.set(actor, { seatId: seat.id, start: performance.now() });
         if (game) {
             const [x, z] = seat.chair;
             marker.position.set(x, 0.017, z);
@@ -411,6 +436,7 @@ export function createViewer(
             if (name) sit(createOccupant(scene, name, kit), seat);
         }
     }
+    reduceMotion.addEventListener('change', motionChanged);
     orbit.addEventListener('change', invalidate);
     canvas.addEventListener('pointerdown', down);
     canvas.addEventListener('pointermove', move);
@@ -426,10 +452,12 @@ export function createViewer(
         select,
         walk,
         finishWalk,
+        finishGame,
         zoom,
         dispose() {
             observer.disconnect();
             if (frame) cancelAnimationFrame(frame);
+            reduceMotion.removeEventListener('change', motionChanged);
             orbit.removeEventListener('change', invalidate);
             orbit.dispose();
             canvas.removeEventListener('pointerdown', down);

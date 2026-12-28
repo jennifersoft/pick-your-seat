@@ -158,8 +158,12 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 오프라인 좌
             timeout: 15_000
         });
     }
-    await page.clock.resume();
     await expect(page.getByText('모두 자리를 찾으셨네요.')).toBeVisible();
+    await page.clock.fastForward(1000);
+    const finished = await canvas.screenshot();
+    await page.clock.fastForward(3500);
+    expect((await canvas.screenshot()).equals(finished)).toBe(true);
+    await page.clock.resume();
     await button('입체').click();
     // Even at a compact portrait size every seated member should be identifiable.
     const compact = { width: 320, height: 568 };
@@ -198,6 +202,46 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 오프라인 좌
     await expect(canvas).not.toHaveAttribute('data-walker');
     await expect(page.locator('[data-seat]')).toHaveCount(13);
     expect(errors).toEqual([]);
+});
+
+test('착석 5초 이후에도 동작을 이어가고 동작 줄이기를 켜면 멈춘다', async ({ page }) => {
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    async function changeMotion(reducedMotion: 'reduce' | 'no-preference') {
+        // Chromium dispatches this event independently of the paused animation clock.
+        const change = await page.evaluateHandle<{ ready: Promise<void> }>(`({
+            ready: new Promise(resolve => matchMedia('(prefers-reduced-motion: reduce)')
+                .addEventListener('change', () => resolve(), { once: true }))
+        })`);
+        await page.emulateMedia({ reducedMotion });
+        await change.evaluate(({ ready }) => ready);
+        await change.dispose();
+    }
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.clock.install();
+    await page.goto('./');
+    await button('시작하기').click();
+    const member = page.locator('[data-name="david"]');
+    await expect(member).toBeEnabled();
+    await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000));
+    await member.click();
+    await button('이동 건너뛰기').click();
+    await page.clock.fastForward(1100);
+    await button('카드 확인').click();
+    await button('다음 멤버').click();
+
+    const canvas = page.locator('.game-board canvas');
+    await page.clock.fastForward(5500);
+    const seated = await canvas.screenshot();
+    await page.clock.fastForward(3500);
+    expect((await canvas.screenshot()).equals(seated)).toBe(false);
+    await changeMotion('reduce');
+    await page.clock.fastForward(500);
+    const still = await canvas.screenshot();
+    await page.clock.fastForward(6000);
+    expect((await canvas.screenshot()).equals(still)).toBe(true);
+    await changeMotion('no-preference');
+    await page.clock.fastForward(800);
+    expect((await canvas.screenshot()).equals(still)).toBe(false);
 });
 
 test('작은 화면의 멤버 패널은 동작 줄이기를 따르고 3D 연결을 독립적으로 복구한다', async ({

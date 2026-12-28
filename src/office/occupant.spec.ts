@@ -161,3 +161,33 @@ it('두 책상 높이에서 손을 움직이고 모니터를 본 뒤 착석 자�
         expect(joint(actor, 'HandR').distanceTo(wrist)).toBeLessThan(0.005);
     }
 });
+
+it('동시에 복구된 13명도 서로 다른 간격으로 쉬고 1분 뒤에도 타이핑과 화면 확인을 계속한다', () => {
+    const rhythms = new Set<string>();
+    for (const [index, name] of NAMES.entries()) {
+        const seat = seats[index]!;
+        const { sample, duration } = createWalk(seat);
+        const actor = createOccupant(new Scene(), name);
+        actor.sit(sample(duration), seat.id);
+        const hand = joint(actor, 'HandR');
+        const head = actor.mesh.skeleton.getBoneByName('Head')!;
+        const resting = head.quaternion.clone().normalize();
+        const foot = joint(actor, 'ShoeR');
+        let rhythm = '';
+        for (let ms = 60000; ms < 105000; ms += 250) {
+            const changed = actor.work(seat.id, ms);
+            const typing = joint(actor, 'HandR').distanceTo(hand) > 0.01;
+            const reading = head.quaternion.clone().normalize().angleTo(resting) > 0.16;
+            rhythm += typing ? 'T' : reading ? 'R' : changed ? '.' : '-';
+        }
+        expect(rhythm).toContain('T');
+        expect(rhythm).toContain('R');
+        expect(rhythm).toContain('-');
+        rhythms.add(rhythm);
+        expect(joint(actor, 'ShoeR').distanceTo(foot)).toBeLessThan(0.005);
+        actor.work(seat.id, 0);
+        expect(joint(actor, 'HandR').distanceTo(hand)).toBeLessThan(0.005);
+        expect(head.quaternion.clone().normalize().angleTo(resting)).toBeLessThan(0.005);
+    }
+    expect(rhythms.size).toBe(NAMES.length);
+});

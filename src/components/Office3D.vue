@@ -10,6 +10,7 @@ const emit = defineEmits<{ ready: []; unavailable: [] }>();
 const store = useSceneStore();
 const { currentPlayerNameOrNull: player, goingSeatIndex, seats, playerStep } = storeToRefs(store);
 const walking = computed(() => playerStep.value === MemberStep.Finding);
+const finished = computed(() => store.seatsFull && playerStep.value === MemberStep.Ready);
 const places = computed(() => locations.map(({ id }) => ({ id, name: seats.value[id] })));
 const canvas = useTemplateRef('room');
 const pins = useTemplateRef('pins');
@@ -27,6 +28,7 @@ onMounted(async () => {
             cast,
             { seats: seats.value }
         );
+        if (finished.value) viewer.finishGame();
         if (walking.value) startWalk();
         else if (view.value !== 'overview') viewer.switchView(view.value);
         emit('ready');
@@ -49,8 +51,10 @@ function startWalk() {
 }
 
 watch(playerStep, (step) => {
-    if (step === MemberStep.Ready) switchTo(view.value);
-    else if (step === MemberStep.Finding) startWalk();
+    if (step === MemberStep.Ready) {
+        if (finished.value) viewer?.finishGame();
+        switchTo(view.value);
+    } else if (step === MemberStep.Finding) startWalk();
     else if (step === MemberStep.Found) viewer?.finishWalk();
 });
 </script>

@@ -56,10 +56,37 @@ export function loadCharacters() {
 export type Cast = Awaited<ReturnType<typeof parseCharacters>>;
 export type Occupant = ReturnType<Cast>;
 
+// Each phrase starts and ends in the same seated pose. Use a local sequence so
+// even members restored together have different rhythms, independent of the draw.
+function deskRoutine(name: MemberName, phrases: { normal: AnimationClip; high: AnimationClip }[]) {
+    let seed = (NAMES.indexOf(name) + 1) * 7919;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const offset = Math.floor(random() * phrases.length);
+    let period = 0;
+    const cues = phrases.map((_, i) => {
+        const { normal, high } = phrases[(i + offset) % phrases.length]!;
+        const rate = 0.88 + random() * 0.24;
+        const start = period + (i ? 0.8 + random() * 2.6 : 0.2 + random() * 1.4);
+        period = start + normal.duration / rate;
+        return { normal, high, rate, start, end: period };
+    });
+    return { cues, period };
+}
+
 export async function parseCharacters(buffer: ArrayBuffer) {
     const { scene, animations } = await new GLTFLoader()
         .setMeshoptDecoder(MeshoptDecoder)
         .parseAsync(buffer, '');
+    function clip(name: string) {
+        const animation = AnimationClip.findByName(animations, name);
+        if (!animation) throw new Error(`Missing animation: ${name}`);
+        return animation;
+    }
+    const pair = (name: string) => ({ normal: clip(name), high: clip(name + 'High') });
+    const desk = pair('Desk');
+    const typing = pair('Typing');
+    const reading = pair('Reading');
+    const phrases = [typing, reading, desk, reading, typing, desk];
     const members = new Map(
         NAMES.map((name) => {
             const member = scene.getObjectByName(name);
@@ -67,16 +94,9 @@ export async function parseCharacters(buffer: ArrayBuffer) {
             const wave = clip('Greet_' + name);
             // Convert just once, before sharing these tracks between viewports.
             const gait = AnimationUtils.makeClipAdditive(clip('Gait_' + name));
-            return [name, { member, wave, gait }] as const;
+            return [name, { member, wave, gait, routine: deskRoutine(name, phrases) }] as const;
         })
     );
-    function clip(name: string) {
-        const animation = AnimationClip.findByName(animations, name);
-        if (!animation) throw new Error(`Missing animation: ${name}`);
-        return animation;
-    }
-    const desk = clip('Desk');
-    const highDesk = clip('DeskHigh');
     // Blender actions are keyed by physical seat ID, independent of its display number.
     const walks = seats.map(({ id }) => clip('Seat' + String(id).padStart(2, '0')));
 
@@ -84,7 +104,7 @@ export async function parseCharacters(buffer: ArrayBuffer) {
         const root = group(parent);
         // Blender faces +Z after glTF conversion. The office routes face -Z.
         const rig = group(root, 0, 0, 0, Math.PI);
-        const { member, wave, gait } = members.get(name)!;
+        const { member, wave, gait, routine } = members.get(name)!;
         const mesh = member.clone();
         // Clone only this member's skeleton, so the greeting never moves a seated member.
         const source = mesh.skeleton;
@@ -157,9 +177,25 @@ export async function parseCharacters(buffer: ArrayBuffer) {
         }
 
         function atDesk(seatId: number, elapsedMs: number) {
-            const clip = seatId === 12 ? highDesk : desk;
+            const clip = seatId === 12 ? desk.high : desk.normal;
             sample(clip, elapsedMs / 1000);
             return elapsedMs < clip.duration * 1000;
+        }
+
+        let active = false;
+        function work(seatId: number, elapsedMs: number) {
+            const t = (elapsedMs / 1000) % routine.period;
+            const cue = routine.cues.find(({ start, end }) => start <= t && t < end);
+            if (cue) {
+                sample(seatId === 12 ? cue.high : cue.normal, (t - cue.start) * cue.rate);
+                active = true;
+                return true;
+            }
+            // Render the return to neutral just once during a break.
+            if (!active) return false;
+            atDesk(seatId, 0);
+            active = false;
+            return true;
         }
 
         function greet(waving: boolean, seconds: number) {
@@ -167,6 +203,6 @@ export async function parseCharacters(buffer: ArrayBuffer) {
             sample(waving ? wave : walks[0]!, waving ? seconds % wave.duration : 0);
         }
 
-        return { root, mesh, pose, sit, duration, greet, atDesk, pace: pace[name] };
+        return { root, mesh, pose, sit, duration, greet, atDesk, work, pace: pace[name] };
     };
 }

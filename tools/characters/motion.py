@@ -55,6 +55,19 @@ def knee_position(hip, ankle, upper, lower):
     return hip + axis * along + bend * sqrt(max(0.00009, upper**2 - along**2))
 
 
+def keyboard_pose(seat_id, side, tap=0, reach=0):
+    # Keep the cuffs just behind the wrists and fingertips over the key rows.
+    height = 0.891 if seat_id == 12 else 0.846
+    elbow = Vector((side * 0.193 + 0.031, -0.314, height + 0.009 + 0.4 * tap))
+    wrist = Vector((0.113 * side + 0.058 + 0.021 * reach, -0.537, height + 0.004 + tap))
+    return elbow, wrist
+
+
+def palm_rotation(side, pitch, palms=1, tap=0):
+    tilt = rotate(0.142 * palms - 1.6 * tap, -side * 0.23 * palms)
+    return tilt @ rotate(0, -side * 1.405 * palms, -side * 0.097 * palms) @ rotate(pitch)
+
+
 def walk(sample, duration, seat_id, joints, P, N):
     t = sample['t']
     step, seated, turn = sample['step'], sample['settle'], sample['turn']
@@ -141,14 +154,14 @@ def walk(sample, duration, seat_id, joints, P, N):
         lag = 0 if side == lead else 0.115
         grab = smooth(-0.73 + lag, 0.105 + lag, elapsed)
         palms = smooth(-0.39 + lag, 0.10 + lag, elapsed)
-        height = 0.891 if seat_id == 12 else 0.846
-        elbow = elbow.lerp(Vector((side * 0.244, -0.253, height + 0.009)), grab)
-        wrist = wrist.lerp(Vector((0.146 * side + 0.043, -0.537, height + 0.004)), grab)
+        desk_elbow, desk_wrist = keyboard_pose(seat_id, side)
+        elbow = elbow.lerp(desk_elbow, grab)
+        wrist = wrist.lerp(desk_wrist, grab)
         wrist.z += 0.099 * sin(pi * grab) + 0.048 * tuck
         elbow.z += 0.065 * sin(pi * grab)
         pose['Arm' + suffix] = align(S, E, shoulder, elbow)
         pose['Forearm' + suffix] = align(E, W, elbow, wrist)
-        hand = rotate(0, -side * 1.405 * palms, -side * 0.097 * palms) @ rotate(lerp(b, -1.49, palms))
+        hand = palm_rotation(side, lerp(b, -1.49, palms), palms)
         pose['Hand' + suffix] = pivot(W, wrist, hand)
     for finger in KNUCKLES:
         pose[finger] = pose['Hand.R']
@@ -156,7 +169,7 @@ def walk(sample, duration, seat_id, joints, P, N):
 
 
 def animate(obj, joints, P, N, names):
-    from desk import DESK_SECONDS, desk
+    from desk import GESTURES, desk
     from gait import gait
     from greetings import GREET_SECONDS, greet
 
@@ -212,8 +225,9 @@ def animate(obj, joints, P, N, names):
     for name in names:
         bake('Gait_' + name, (gait(name, t, joints, P, N) for t in loop(1)))
         bake('Greet_' + name, (greet(name, t, joints, P, N) for t in loop(GREET_SECONDS)))
-    for clip, seat in [('Desk', 0), ('DeskHigh', 12)]:
-        bake(clip, (desk(t, seat, joints, P, N) for t in loop(DESK_SECONDS)))
+    for gesture, seconds in GESTURES.items():
+        for suffix, seat in [('', 0), ('High', 12)]:
+            bake(gesture + suffix, (desk(gesture, t, seat, joints, P, N) for t in loop(seconds)))
     obj.animation_data.action = actions[0]
     scene.frame_set(0)
     return actions

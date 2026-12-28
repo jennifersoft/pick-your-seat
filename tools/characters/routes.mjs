@@ -17,7 +17,7 @@ registerHooks({
 });
 
 const { createWalk } = await import(walk);
-const { seats } = await import('../../src/office/layout.ts');
+const { seats, desk, inputTargets } = await import('../../src/office/layout.ts');
 const fps = 30;
 const settleSeconds = 0.32;
 const { sin, cos, PI } = Math;
@@ -104,4 +104,7 @@ const routes = seats.map((seat) => {
     });
     return { id: seat.id, duration, frames };
 });
-writeFileSync(output, JSON.stringify({ fps, routes }));
+writeFileSync(
+    output,
+    JSON.stringify({ fps, routes, targets: { ...inputTargets, seatOffset: desk.seatOffset } })
+);

@@ -1,5 +1,6 @@
 import type { Group } from 'three';
 import { black, frame, group, steel, white, type Kit } from './model';
+import { inputTargets } from './layout';
 
 // Case, letter keys, modifiers, accent and number of extra columns on the right.
 const keyboards = {
@@ -90,8 +91,9 @@ function keyboard(kit: Kit, desk: Group, kind: keyof typeof keyboards) {
 }
 
 function splitKeyboard(kit: Kit, desk: Group, violet: boolean) {
+    const { x, z, halfSpacing } = inputTargets.split;
     for (const side of [-1, 1]) {
-        const half = group(desk, -0.057 + side * 0.165, 0, 0.128, -side * 0.052);
+        const half = group(desk, x + side * halfSpacing, 0, z, -side * 0.052);
         slab(kit, half, violet ? 0x29234d : 0x141519, 0, 0, 0.166, 0.124, 0.024);
         for (let row = 0; row < 5; row++) {
             for (let col = 0; col < 7; col++) {
@@ -137,7 +139,8 @@ export function deskInputs(kit: Kit, surface: Group, input: DeskInput) {
         case 'front-pad': {
             const middle = pointer === 'middle-pad' || pointer === 'pad-and-mouse';
             const front = pointer === 'front-pad';
-            const pad = group(desk, front || middle ? -0.057 : 0.297, 0, front ? 0.21 : 0.134);
+            const { x, z } = inputTargets.pad;
+            const pad = group(desk, front || middle ? -0.057 : x, 0, front ? 0.21 : z);
             slab(kit, pad, steel, 0, 0, 0.146, front ? 0.086 : 0.108, 0.012);
             kit.box(
                 pad,
@@ -165,11 +168,12 @@ export function deskInputs(kit: Kit, surface: Group, input: DeskInput) {
         case 'red-trackball':
         case 'silver-trackball': {
             const red = pointer === 'red-trackball';
-            const ball = group(desk, 0.283, 0, 0.131);
-            slab(kit, ball, red ? 0x373438 : white, 0, 0, 0.128, 0.14, 0.02);
-            kit.cylinder(ball, steel, 0, 0.021, -0.014, 0.048, 0.01);
-            kit.oval(ball, red ? 0x9d192c : 0xd4d4d3, 0, 0.036, -0.014, 0.035, 0.035, 0.035);
-            if (!red) slab(kit, ball, black, 0, 0.096, 0.127, 0.047, 0.024);
+            const { x, z, height, radius } = inputTargets.ball;
+            const ball = group(desk, x, 0, z);
+            slab(kit, ball, red ? 0x373438 : white, 0, 0.014, 0.128, 0.14, 0.02);
+            kit.cylinder(ball, steel, 0, 0.021, 0, 0.048, 0.01);
+            kit.oval(ball, red ? 0x9d192c : 0xd4d4d3, 0, height, 0, radius, radius, radius);
+            if (!red) slab(kit, ball, black, 0, 0.11, 0.127, 0.047, 0.024);
             break;
         }
         case 'tablet-and-mouse': {

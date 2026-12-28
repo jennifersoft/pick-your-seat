@@ -1,5 +1,5 @@
 // Export only the static shadow casters. No browser, character models or private reference media.
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { Matrix4, Scene } from 'three';
 
@@ -33,14 +33,17 @@ registerHooks({
 
 const { createKit } = await import('../../src/office/model.ts');
 const { createRoom } = await import('../../src/office/room.ts');
+const { parseChair, createChairs } = await import('../../src/office/chairs.ts');
 const scene = new Scene();
 const kit = createKit();
 const { walls, floorObjects } = createRoom(scene, kit);
+const chair = readFileSync(new URL('chair.glb', office));
+const chairs = createChairs(scene, { parts: await parseChair(new Uint8Array(chair).buffer) });
 scene.updateMatrixWorld(true);
 const batches = [];
 const matrix = new Matrix4();
 const round = (n) => +n.toFixed(5);
-for (const section of [walls, floorObjects]) {
+for (const section of [walls, floorObjects, chairs.root]) {
     for (const mesh of section.children) {
         if (!mesh.isInstancedMesh || mesh.material.transparent || mesh.material.isMeshBasicMaterial)
             continue;

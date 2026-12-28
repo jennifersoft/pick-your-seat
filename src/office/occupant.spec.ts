@@ -3,7 +3,8 @@ import { readFile } from 'node:fs/promises';
 import { Box3, Scene, Vector3 } from 'three';
 import { beforeAll, expect, it } from 'vitest';
 import { NAMES } from '@/components/types';
-import { seats } from './layout';
+import { deskProfiles } from './deskProfiles';
+import { inputTargets, seats } from './layout';
 import { parseCharacters, type Cast, type Occupant } from './occupant';
 import { createWalk } from './walk';
 
@@ -138,6 +139,41 @@ it('13명 모두 서로 다른 당첨 동작을 한 번만 재생하고 마지�
     expect(reactions.size).toBe(NAMES.length);
 });
 
+it.each([6, 12])('좌석 ID %i에서 13명의 당첨 동작은 발을 고정하고 패널과 함께 끝난다', (id) => {
+    const { sample, duration } = createWalk(seats[id]!);
+    const reactions = new Set<string>();
+    for (const name of NAMES) {
+        const scene = new Scene();
+        const actor = createOccupant(scene, name);
+        const portrait = createOccupant(scene, name);
+        actor.sit(sample(duration), id);
+        const feet = ['ShoeL', 'ShoeR'].map((key) => joint(actor, key));
+        const upper = ['HandL', 'HandR', 'Head'];
+        const rest = upper.map((key) => joint(actor, key));
+        function offsets() {
+            return upper.flatMap((key, i) => joint(actor, key).sub(rest[i]!).toArray());
+        }
+        const motion = [0.3, 0.6, 0.9, 1.2, 1.79].flatMap((seconds) => {
+            expect(actor.celebrate(id, seconds)).toBe(true);
+            expect(portrait.confirm(seconds)).toBe(true);
+            expect(joint(actor, 'ShoeL').distanceTo(feet[0]!)).toBeLessThan(0.005);
+            expect(joint(actor, 'ShoeR').distanceTo(feet[1]!)).toBeLessThan(0.005);
+            return offsets();
+        });
+        expect(Math.max(...motion.map(Math.abs)), name).toBeGreaterThan(0.01);
+        reactions.add(motion.map((value) => Math.round(value * 100)).join());
+        expect(actor.celebrate(id, 1.81)).toBe(false);
+        expect(portrait.confirm(1.81)).toBe(false);
+        expect(Math.max(...offsets().map(Math.abs))).toBeLessThan(0.005);
+
+        // An immediate next draw may interrupt a raised-hand pose.
+        actor.celebrate(id, 0.6);
+        actor.work(id, 0);
+        expect(Math.max(...offsets().map(Math.abs))).toBeLessThan(0.005);
+    }
+    expect(reactions.size).toBe(NAMES.length);
+});
+
 it('코너에서도 지지하는 발은 미끄러지지 않고 옆걸음 중 한 발은 바닥에 닿는다', () => {
     const actor = createOccupant(new Scene(), 'potato');
     for (const seat of seats) {
@@ -218,6 +254,87 @@ it('마주 보는 좌석과 높은 책상에서 지나가는 멤버를 따라보
         expect(gaze().distanceTo(rest)).toBeLessThan(0.005);
         expect(joint(actor, 'HandR').distanceTo(right)).toBeLessThan(0.005);
     }
+});
+
+it.each([0, 6, 12])('좌석 ID %i에서 분리형 키보드와 포인팅 장치에 손을 맞춘다', (id) => {
+    const seat = seats[id]!;
+    const route = createWalk(seat);
+    const { split, pad, ball } = inputTargets;
+    for (const name of ['potato', 'albert', 'david', 'arnold', 'alvin', 'sam'] as const) {
+        const actor = createOccupant(new Scene(), name);
+        actor.sit(route.sample(route.duration), id);
+        const horizontal = (point: Vector3) => (seat.chair[0] - point.x) * seat.facing;
+        const left = joint(actor, 'HandL');
+        const heights: number[] = [];
+        const xs: number[] = [];
+        for (let ms = 0; ms < 5500; ms += 50) {
+            actor.work(id, ms);
+            const right = joint(actor, 'HandR');
+            const x = horizontal(right);
+            if (name === 'potato' || name === 'albert') {
+                const l = horizontal(joint(actor, 'HandL'));
+                if (x - l < 0.3) continue;
+                expect(Math.abs(l - (split.x - split.halfSpacing))).toBeLessThan(0.02);
+                expect(Math.abs(x - (split.x + split.halfSpacing))).toBeLessThan(0.02);
+            } else {
+                if (x < 0.27) continue;
+                expect(joint(actor, 'HandL').distanceTo(left)).toBeLessThan(0.005);
+            }
+            xs.push(x);
+            heights.push(right.y - (id === 12 ? 0.799 : 0.754));
+        }
+        expect(xs.length, name).toBeGreaterThan(25);
+        if (name === 'david' || name === 'arnold') {
+            expect(Math.min(...xs)).toBeLessThan(pad.x);
+            expect(Math.max(...xs)).toBeGreaterThan(pad.x + 0.025);
+            expect(Math.min(...heights)).toBeCloseTo(0.062, 2);
+        } else if (name === 'alvin' || name === 'sam') {
+            expect(Math.abs(Math.max(...xs) - ball.x)).toBeLessThan(0.04);
+            expect(Math.min(...heights)).toBeGreaterThan(0.1);
+        }
+    }
+});
+
+it('듀얼 모니터 사용자만 좌우 화면을 차례로 본다', () => {
+    for (const [i, name] of NAMES.entries()) {
+        const seat = seats[i]!;
+        const route = createWalk(seat);
+        const actor = createOccupant(new Scene(), name);
+        actor.sit(route.sample(route.duration), seat.id);
+        const head = actor.mesh.skeleton.getBoneByName('Head')!;
+        const gaze: number[] = [];
+        for (let ms = 0; ms < 16000; ms += 100) {
+            actor.work(seat.id, ms);
+            gaze.push(-seat.facing * head.getWorldDirection(new Vector3()).x);
+        }
+        const left = gaze.findIndex((x) => x < -0.28);
+        const right = gaze.findIndex((x) => x > 0.28);
+        if (deskProfiles[name].screens.monitors === 2) {
+            expect(left, name).toBeGreaterThan(0);
+            expect(right, name).toBeGreaterThan(left);
+        } else {
+            expect([left, right], name).toEqual([-1, -1]);
+        }
+    }
+});
+
+it('업무 사이에 어깨를 풀고 기지개를 켤 때도 발을 고정한다', () => {
+    const actor = createOccupant(new Scene(), 'david');
+    const route = createWalk(seats[12]!);
+    actor.sit(route.sample(route.duration), 12);
+    const foot = joint(actor, 'ShoeR');
+    const shoulder = joint(actor, 'ArmR');
+    let stretched = false,
+        rolled = false;
+    for (let ms = 0; ms < 125000; ms += 150) {
+        actor.work(12, ms);
+        const height = joint(actor, 'HandR').y;
+        if (height > 1.3 && joint(actor, 'HandL').y > 1.3) stretched = true;
+        if (height < 0.93 && joint(actor, 'ArmR').y - shoulder.y > 0.032) rolled = true;
+        if (ms < 18000) expect(stretched || rolled).toBe(false);
+        expect(joint(actor, 'ShoeR').distanceTo(foot)).toBeLessThan(0.005);
+    }
+    expect(stretched && rolled).toBe(true);
 });
 
 it('복구 후 1분 뒤에도 각자 화면을 확인하고 키보드가 있는 멤버만 타이핑한다', () => {

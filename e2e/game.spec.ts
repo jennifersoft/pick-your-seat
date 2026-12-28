@@ -109,6 +109,8 @@ test('입체 시점은 출입문과 생수대 쪽 폭이 같고 회전 후에도
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('./');
     await page.getByRole('button', { name: '시작하기' }).click();
+    // Wait for the office assets and WebGL setup before measuring the camera.
+    await expect(page.locator('.member-item').first()).toBeEnabled({ timeout: 15_000 });
     const pins = page.locator('.game-board [data-seat]');
     await expect(pins.first()).toBeVisible();
 
@@ -302,21 +304,27 @@ test('착석 5초 이후에도 동작을 이어가고 동작 줄이기를 켜면
     // Keep snow out of the image comparison so only the seated member can move.
     await button('평면').click();
     const canvas = page.locator('.game-board canvas');
+    async function expectDeskMotion(baseline: Buffer) {
+        // A member can rest for up to 3.4 s between gestures. Sample across that gap.
+        for (let i = 0; i < 6; i++) {
+            await page.clock.fastForward(800);
+            if (!(await canvas.screenshot()).equals(baseline)) return;
+        }
+        throw new Error('4.8초 동안 착석한 멤버의 움직임이 없습니다.');
+    }
+    await expect(canvas).not.toHaveAttribute('data-celebrating');
     await page.clock.fastForward(5500);
-    const seated = await canvas.screenshot();
-    await page.clock.fastForward(3500);
-    expect((await canvas.screenshot()).equals(seated)).toBe(false);
+    await expectDeskMotion(await canvas.screenshot());
     await changeMotion('reduce');
     await page.clock.fastForward(500);
     const still = await canvas.screenshot();
     await page.clock.fastForward(6000);
     expect((await canvas.screenshot()).equals(still)).toBe(true);
     await changeMotion('no-preference');
-    await page.clock.fastForward(800);
-    expect((await canvas.screenshot()).equals(still)).toBe(false);
+    await expectDeskMotion(still);
 });
 
-test('카드를 닫은 뒤 한 번만 기뻐하고 패널을 복구해도 당첨 동작을 반복하지 않는다', async ({
+test('카드를 닫은 뒤 한 번만 사무실과 패널에서 함께 기뻐하고 복구해도 반복하지 않는다', async ({
     page
 }) => {
     const button = (name: string) => page.getByRole('button', { name, exact: true });
@@ -326,16 +334,32 @@ test('카드를 닫은 뒤 한 번만 기뻐하고 패널을 복구해도 당첨
     await button('시작하기').click();
     await drawFirstEmptySeat(page, 'david');
     const portrait = await checkCharacter(page, 'david');
+    const office = page.locator('.game-board canvas');
     await button('이동 건너뛰기').click();
     // Leave the card open longer than the entire reaction.
     await page.clock.fastForward(3500);
+    await expect(office).not.toHaveAttribute('data-celebrating');
     await button('카드 확인').click();
+    // Exclude snow and camera movement from the office frame comparison.
+    await button('평면').click();
+    await page.clock.fastForward(30);
+    const seated = await office.screenshot();
     const initial = await portrait.screenshot();
-    await page.clock.fastForward(600);
+    await page.clock.fastForward(540);
+    await page.clock.fastForward(30);
+    await expect(office).toHaveAttribute('data-celebrating', 'david');
+    expect((await office.screenshot()).equals(seated)).toBe(false);
     const reacting = await portrait.screenshot();
     expect(reacting.equals(initial)).toBe(false);
     await expect(button('다음 멤버')).toBeEnabled();
-    await page.clock.fastForward(2400);
+    // Resume from the shared card-close time after rebuilding the office.
+    await office.dispatchEvent('webglcontextlost');
+    await button('다시 시도').click();
+    await expect(office).toHaveAttribute('data-desks', /^david,/);
+    await page.clock.fastForward(400);
+    await expect(office).toHaveAttribute('data-celebrating', 'david');
+    await page.clock.fastForward(1000);
+    await expect(office).not.toHaveAttribute('data-celebrating');
     const settled = await portrait.screenshot();
     expect(settled.equals(reacting)).toBe(false);
     await page.clock.fastForward(700);
@@ -382,6 +406,7 @@ test('작은 화면의 멤버 패널은 동작 줄이기를 따르고 3D 연결�
     await page.getByRole('button', { name: '카드 확인' }).click();
     const confirmed = await portrait.screenshot();
     await page.clock.fastForward(600);
+    await expect(page.locator('.game-board canvas')).not.toHaveAttribute('data-celebrating');
     expect((await portrait.screenshot()).equals(confirmed)).toBe(true);
 });
 
@@ -450,7 +475,7 @@ test('캐릭터 파일 로드 실패 후 다시 시도하면 사무실과 패널
     page
 }) => {
     let requests = 0;
-    await page.route('**/*.glb', (route) => {
+    await page.route('**/members*.glb', (route) => {
         requests++;
         return requests === 1 ? route.abort() : route.continue();
     });

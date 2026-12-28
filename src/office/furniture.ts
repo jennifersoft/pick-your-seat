@@ -13,7 +13,7 @@ import { painted } from './surfaces';
 
 const tau = Math.PI * 2;
 
-function chair(kit: Kit, parent: Group, seatColor: number, meeting = false) {
+function meetingChair(kit: Kit, parent: Group, seatColor: number) {
     const { box, cylinder, contact } = kit;
     contact(parent, 0, 0, 1.16, 1.13);
     cylinder(parent, steel, 0, 0.26, 0, 0.039, 0.4);
@@ -26,34 +26,14 @@ function chair(kit: Kit, parent: Group, seatColor: number, meeting = false) {
     box(parent, seatColor, 0, 0.465, 0, 0.51, 0.104, 0.49, 0.045);
     const back = group(parent, 0, 0.49, 0.214, 0.0);
     back.rotation.x = 0.13;
-    const h = meeting ? 0.365 : 0.605;
+    const h = 0.365;
     box(back, white, 0, h * 0.5, 0, 0.505, h, 0.068, 0.032);
     box(back, seatColor, 0, h * 0.5, 0.006, 0.448, h - 0.05, 0.077, 0.033);
-    if (meeting) {
-        box(back, white, 0, 0.042, 0.029, 0.448, 0.051, 0.092, 0.02);
-        for (const side of [-1, 1]) {
-            box(back, white, 0.232 * side, 0.167, 0, 0.044, 0.356, 0.071, 0.018);
-            box(parent, white, 0.247 * side, 0.575, 0.102, 0.039, 0.205, 0.045).rotation.x = -0.63;
-            box(parent, white, 0.247 * side, 0.656, 0.005, 0.056, 0.035, 0.249, 0.015);
-        }
-        return;
-    }
-    box(back, frame, 0, 0.235, 0.061, 0.066, 0.48, 0.045);
-    for (let j = 0; j < 5; j++)
-        box(back, 0xaca9a2, 0, 0.118 + j * 0.088, -0.033, 0.42, 0.006, 0.004);
-    box(back, 0x64594c, 0, 0.182, 0.045, 0.449, 0.146, 0.028, 0.012);
-    box(parent, black, 0, 0.387, 0, 0.29, 0.074, 0.233, 0.025);
-    box(parent, black, 0.167, 0.366, 0.054, 0.129, 0.016, 0.072, 0.007);
+    box(back, white, 0, 0.042, 0.029, 0.448, 0.051, 0.092, 0.02);
     for (const side of [-1, 1]) {
-        box(back, white, 0.203 * side, 0.327, 0.058, 0.049, 0.505, 0.053, 0.021);
-        box(back, steel, 0.135 * side, 0.706, 0.007, 0.039, 0.103, 0.031, 0.013);
-    }
-    box(back, frame, 0, 0.27, 0.057, 0.48, 0.078, 0.041, 0.018);
-    box(back, frame, 0, 0.636, 0, 0.234, 0.12, 0.036);
-    box(back, seatColor, 0, 0.71, 0, 0.296, 0.157, 0.095, 0.045);
-    for (const side of [-1, 1]) {
-        box(parent, frame, side * 0.267, 0.54, 0, 0.041, 0.224, 0.05);
-        box(parent, white, side * 0.267, 0.658, -0.02, 0.076, 0.036, 0.245, 0.015);
+        box(back, white, 0.232 * side, 0.167, 0, 0.044, 0.356, 0.071, 0.018);
+        box(parent, white, 0.247 * side, 0.575, 0.102, 0.039, 0.205, 0.045).rotation.x = -0.63;
+        box(parent, white, 0.247 * side, 0.656, 0.005, 0.056, 0.035, 0.249, 0.015);
     }
 }
 
@@ -93,7 +73,6 @@ export function workstations(kit: Kit, root: Group) {
     const bin = new CylinderGeometry(0.128, 0.082, 0.273, 24, 1, true);
     const enamel = new MeshStandardMaterial({ color: 0xf2f1e9, side: DoubleSide });
     for (const seat of seats) {
-        const { id } = seat;
         const { x, z, y, yaw, side } = deskPlacement(seat);
         const station = group(root, x, 0, z, yaw);
         contact(station, 0, 0, 2.55, 1.6);
@@ -114,11 +93,18 @@ export function workstations(kit: Kit, root: Group) {
         add(waste, bin, enamel, 0, 0.144, 0);
         kit.cylinder(waste, 0xcfcac0, 0, 0.025, 0, 0.086, 0.019);
         kit.ring(waste, white, 0, 0.28, 0, 0.128).rotation.x = Math.PI / 2;
-        chair(
-            kit,
-            group(station, 0, 0, desk.seatOffset),
-            [0xcac4b9, 0xb3b8ba, 0xddd9cb, 0xaaa9a7][id % 4]!
-        );
+        // The animated Blender chairs are instanced separately from the fixed desks.
+        contact(station, 0, desk.seatOffset, 1.16, 1.13);
+        for (let i = 0; i < 5; i++) {
+            const angle = (i * tau) / 5 + 0.311;
+            contact(
+                station,
+                0.288 * Math.cos(angle),
+                desk.seatOffset + 0.288 * Math.sin(angle),
+                0.218,
+                0.176
+            );
+        }
     }
 }
 
@@ -142,7 +128,7 @@ export function meetingArea(kit: Kit, root: Group) {
                 (side * Math.PI) / 2 + Math.sin(i) * 0.14
             );
             c.scale.setScalar(0.91);
-            chair(kit, c, [0x9fa6a7, 0xbccc78, 0xe1e4df, 0xbcc58d, 0x9fa6a7][i]!, true);
+            meetingChair(kit, c, [0x9fa6a7, 0xbccc78, 0xe1e4df, 0xbcc58d, 0x9fa6a7][i]!);
         }
     }
     for (const z of [mid - 0.65, mid + 0.65]) box(root, 0x504e4a, 0, 0.776, z, 0.088, 0.009, 0.24);

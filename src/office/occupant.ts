@@ -44,15 +44,22 @@ export function loadCharacters() {
 export type Cast = Awaited<ReturnType<typeof parseCharacters>>;
 export type Occupant = ReturnType<Cast>;
 
-// Each phrase starts and ends in the same seated pose. Use a local sequence so
-// even members restored together have different rhythms, independent of the draw.
-function deskRoutine(name: MemberName, phrases: { normal: AnimationClip; high: AnimationClip }[]) {
+type ClipPair = { normal: AnimationClip; high: AnimationClip };
+
+// Sample independent clocks so restoring the office never synchronizes workers
+// or consumes randomness from the seat draw.
+function deskRoutine(name: MemberName, tasks: ClipPair[], breaks: ClipPair[]) {
     let seed = (NAMES.indexOf(name) + 1) * 7919;
     const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    const offset = Math.floor(random() * phrases.length);
+    const phrases: ClipPair[] = [];
+    let task = 0;
+    for (const pause of breaks) {
+        const count = 5 + Math.floor(random() * 4);
+        for (let j = 0; j < count; j++) phrases.push(tasks[task++ % tasks.length]!);
+        phrases.push(pause);
+    }
     let period = 0;
-    const cues = phrases.map((_, i) => {
-        const { normal, high } = phrases[(i + offset) % phrases.length]!;
+    const cues = phrases.map(({ normal, high }, i) => {
         const rate = 0.88 + random() * 0.24;
         const start = period + (i ? 0.8 + random() * 2.6 : 0.2 + random() * 1.4);
         period = start + normal.duration / rate;
@@ -73,20 +80,44 @@ export async function parseCharacters(buffer: ArrayBuffer) {
     const pair = (name: string) => ({ normal: clip(name), high: clip(name + 'High') });
     const desk = pair('Desk');
     const typing = pair('Typing');
+    const split = pair('SplitTyping');
+    const pad = pair('Trackpad');
+    const ball = pair('Trackball');
     const reading = pair('Reading');
+    const dual = pair('DualReading');
+    const stretch = pair('Stretch');
+    const shoulders = pair('ShoulderRoll');
     const welcome = pair('Welcome');
-    const phrases = [typing, reading, desk, reading, typing, desk];
+
+    function routineFor(name: MemberName) {
+        const { input, screens } = deskProfiles[name];
+        const read = screens.monitors === 2 ? dual : reading;
+        if (input.keyboard === 'none') return deskRoutine(name, [read], [shoulders, shoulders]);
+        const keys = input.keyboard.startsWith('split-') ? split : typing;
+        // Only pads beside the keyboard are reachable with the side-swipe clip.
+        const pointer =
+            input.pointer === 'dark-pad' || input.pointer === 'white-pad'
+                ? pad
+                : input.pointer.endsWith('-trackball')
+                  ? ball
+                  : null;
+        const tasks = pointer
+            ? [pointer, read, keys, pointer, keys, read]
+            : [keys, read, keys, keys, read];
+        const breaks = NAMES.indexOf(name) % 2 ? [stretch, shoulders] : [shoulders, stretch];
+        return deskRoutine(name, tasks, breaks);
+    }
     const members = new Map(
         NAMES.map((name) => {
             const member = scene.getObjectByName(name);
             if (!(member instanceof SkinnedMesh)) throw new Error(`Missing character: ${name}`);
             const wave = clip('Greet_' + name);
             const confirmation = clip('Confirm_' + name);
+            const seated = pair('Seated_' + name);
             // Convert just once, before sharing these tracks between viewports.
             const gait = AnimationUtils.makeClipAdditive(clip('Gait_' + name));
-            const hasKeyboard = deskProfiles[name].input.keyboard !== 'none';
-            const routine = deskRoutine(name, hasKeyboard ? phrases : [reading, reading, reading]);
-            return [name, { member, wave, confirmation, gait, routine }] as const;
+            const routine = routineFor(name);
+            return [name, { member, wave, confirmation, seated, gait, routine }] as const;
         })
     );
     // Blender actions are keyed by physical seat ID, independent of its display number.
@@ -96,7 +127,7 @@ export async function parseCharacters(buffer: ArrayBuffer) {
         const root = group(parent);
         // Blender faces +Z after glTF conversion. The office routes face -Z.
         const rig = group(root, 0, 0, 0, Math.PI);
-        const { member, wave, confirmation, gait, routine } = members.get(name)!;
+        const { member, wave, confirmation, seated, gait, routine } = members.get(name)!;
         const mesh = member.clone();
         // Clone only this member's skeleton, so the greeting never moves a seated member.
         const source = mesh.skeleton;
@@ -223,27 +254,43 @@ export async function parseCharacters(buffer: ArrayBuffer) {
         }
 
         let active = false;
+        function celebrate(seatId: number, seconds: number) {
+            const clip = seatId === 12 ? seated.high : seated.normal;
+            sample(clip, Math.max(0, seconds));
+            // If interrupted, work() must restore the hands even during a rest cue.
+            active = seconds < clip.duration;
+            return active;
+        }
+
         function work(seatId: number, elapsedMs: number, reaction?: Reaction) {
             const t = (elapsedMs / 1000) % routine.period;
             const cue = routine.cues.find(({ start, end }) => start <= t && t < end);
             if (cue || reaction) {
                 const base = cue ?? desk;
                 const progress = reaction?.progress ?? 0;
-                const overlay = reaction?.wave
-                    ? {
-                          clip: seatId === 12 ? welcome.high : welcome.normal,
-                          progress,
-                          weight:
-                              MathUtils.smoothstep(progress, 0, 0.14) *
-                              (1 - MathUtils.smoothstep(progress, 0.86, 1))
-                      }
-                    : undefined;
-                sample(
-                    seatId === 12 ? base.high : base.normal,
-                    cue ? (t - cue.start) * cue.rate : 0,
-                    undefined,
-                    overlay
-                );
+                const seconds = cue ? (t - cue.start) * cue.rate : 0;
+                // When both hands are stretched overhead, greet with a glance only.
+                const handsFree =
+                    base.normal === stretch.normal
+                        ? 1 -
+                          MathUtils.smoothstep(
+                              Math.min(seconds, base.normal.duration - seconds),
+                              0,
+                              0.35
+                          )
+                        : 1;
+                const overlay =
+                    reaction?.wave && handsFree > 0
+                        ? {
+                              clip: seatId === 12 ? welcome.high : welcome.normal,
+                              progress,
+                              weight:
+                                  handsFree *
+                                  MathUtils.smoothstep(progress, 0, 0.14) *
+                                  (1 - MathUtils.smoothstep(progress, 0.86, 1))
+                          }
+                        : undefined;
+                sample(seatId === 12 ? base.high : base.normal, seconds, undefined, overlay);
                 if (reaction) lookAtWalker(seatId, reaction);
                 active = true;
                 return true;
@@ -266,6 +313,6 @@ export async function parseCharacters(buffer: ArrayBuffer) {
             return seconds < confirmation.duration;
         }
 
-        return { root, mesh, pose, sit, duration, greet, confirm, atDesk, work };
+        return { root, mesh, pose, sit, duration, greet, confirm, celebrate, atDesk, work };
     };
 }

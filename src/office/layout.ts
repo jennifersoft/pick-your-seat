@@ -34,6 +34,13 @@ export const fixedWalls = [
 export const crossDividers = [-4.24, 0, 4.24];
 export const desk = { width: 1.96, depth: 0.98, seatOffset: 0.82 };
 
+// Shared with Blender. Coordinates are in desktop space as seen from the chair.
+export const inputTargets = {
+    split: { x: -0.057, z: 0.128, halfSpacing: 0.165 },
+    pad: { x: 0.297, z: 0.134 },
+    ball: { x: 0.283, z: 0.117, height: 0.036, radius: 0.035 }
+};
+
 export type Point = [x: number, z: number];
 export interface Seat {
     id: number;

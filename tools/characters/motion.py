@@ -178,8 +178,12 @@ def walk(sample, duration, seat_id, joints, P, N):
 def animate(obj, joints, P, N, names):
     from confirm import CONFIRM_SECONDS, confirm
     from desk import GESTURES, desk
+    from devices import DURATIONS as devices
+    from devices import contact_points, operate
     from gait import gait
     from greetings import GREET_SECONDS, greet
+    from stretch import DURATIONS as breaks
+    from stretch import stretch
 
     with open(os.environ['CHARACTER_ROUTES'], encoding='utf8') as file:
         samples = json.load(file)
@@ -244,6 +248,24 @@ def animate(obj, joints, P, N, names):
     for gesture, seconds in GESTURES.items():
         for suffix, seat in [('', 0), ('High', 12)]:
             bake(gesture + suffix, (desk(gesture, t, seat, joints, P, N) for t in loop(seconds)))
+    points = contact_points(bpy.data.objects['alvin'])
+    for suffix, seat in [('', 0), ('High', 12)]:
+        seated = desk('Desk', 0, seat, joints, P, N)
+        for gesture, seconds in devices.items():
+            bake(
+                gesture + suffix,
+                (
+                    operate(gesture, t, joints, P, N, seated, samples['targets'], points)
+                    for t in loop(seconds)
+                ),
+            )
+        for gesture, seconds in breaks.items():
+            bake(gesture + suffix, (stretch(gesture, t, seat, joints, P, N) for t in loop(seconds)))
+        for name in names:
+            bake(
+                'Seated_' + name + suffix,
+                (confirm(name, t, joints, P, N, seated, seat) for t in loop(CONFIRM_SECONDS)),
+            )
     obj.animation_data.action = actions[0]
     scene.frame_set(0)
     return actions

@@ -21,6 +21,7 @@ import { createKit, disposeModel, group } from './model';
 import { createRoom } from './room';
 import { createDeskSetup, createFloorSetup } from './deskItems';
 import { deskPlacement } from './furniture';
+import { createChairs, loadChairs } from './chairs';
 import { loadCharacters, type Occupant } from './occupant';
 import { loadLighting } from './lighting';
 import { createWalk } from './walk';
@@ -29,8 +30,12 @@ import type { MemberName } from '@/components/types';
 import { room, routeTo, seats, type Seat } from './layout';
 
 export async function loadOffice() {
-    const [createOccupant, lighting] = await Promise.all([loadCharacters(), loadLighting()]);
-    return { createOccupant, lighting };
+    const [createOccupant, lighting, chair] = await Promise.all([
+        loadCharacters(),
+        loadLighting(),
+        loadChairs()
+    ]);
+    return { createOccupant, lighting, chair };
 }
 
 const revealMs = 440;
@@ -55,8 +60,8 @@ export type View = 'overview' | 'plan' | keyof typeof viewpoints;
 export function createViewer(
     canvas: HTMLCanvasElement,
     pins: HTMLElement[],
-    { createOccupant, lighting }: Awaited<ReturnType<typeof loadOffice>>,
-    game?: { seats: readonly (MemberName | null)[] }
+    { createOccupant, lighting, chair }: Awaited<ReturnType<typeof loadOffice>>,
+    game?: { seats: readonly (MemberName | null)[]; pendingSeat?: number }
 ) {
     const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
     renderer.shadowMap.enabled = true;
@@ -66,6 +71,7 @@ export function createViewer(
     const scene = new Scene();
     const kit = createKit(lighting);
     const model = createRoom(scene, kit);
+    const chairs = createChairs(scene, chair);
     const sun = new DirectionalLight(0xffeed9);
     sun.position.set(-7, 9, -3.3);
     sun.castShadow = true;
@@ -120,7 +126,8 @@ export function createViewer(
         dirty = true;
     let selected: Seat | undefined;
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const working = new Map<Occupant, { seatId: number; start: number }>();
+    const working = new Map<Occupant, { seatId: number; start: number | null }>();
+    let celebration: { actor: Occupant; seatId: number; start: number } | undefined;
     let lastBackgroundTick = -1;
     let finished = false;
     let preview: Occupant | undefined;
@@ -145,7 +152,10 @@ export function createViewer(
     const labels = seats.map((s) => new Vector3(s.chair[0], 1.22, s.chair[1]));
     function anchorPins() {
         const positions = pins.map((el, i) => {
-            projected.copy(labels[i]!).project(map);
+            projected.copy(labels[i]!);
+            // Leave room above the winner for raised hands, even when zoomed in.
+            if (el.classList.contains('arrived')) projected.y += 0.24;
+            projected.project(map);
             const x = ((projected.x + 1) * width) / 2;
             const y = ((1 - projected.y) * height) / 2;
             const bounds = el.getBoundingClientRect();
@@ -201,6 +211,7 @@ export function createViewer(
             }
             const pose = route.sample(walkTime);
             actor.pose(pose, seat.id, walkTime);
+            if (pose.settle > 0 && !reduceMotion.matches) chairs.follow(seat.id, actor);
             if (game) {
                 if (view === 'overview' && !reduceMotion.matches) {
                     // Follow the current player, without revealing the destination.
@@ -253,19 +264,23 @@ export function createViewer(
         const backgroundFrame = tick !== lastBackgroundTick;
         lastBackgroundTick = tick;
         let deskChanged = false;
+        // The winning member follows the panel's clock at full frame rate.
+        if (celebration) {
+            const { actor, seatId, start } = celebration;
+            const playing = actor.celebrate(seatId, (now - start) / 1000);
+            chairs.follow(seatId, actor);
+            deskChanged = true;
+            if (!playing) endCelebration();
+        }
         if (working.size && !reduceMotion.matches && backgroundFrame) {
             for (const [actor, { seatId, start }] of working) {
+                if (start === null) continue;
                 const elapsed = Math.max(0, now - start);
-                if (game) {
-                    const reaction =
-                        trip &&
-                        reactionAt(trip.greetings, seatId, walkTime, trip.actor.root.position);
-                    if (actor.work(seatId, elapsed, reaction)) deskChanged = true;
-                } else {
-                    // The tour still previews just one seated action.
-                    if (!actor.atDesk(seatId, elapsed)) working.delete(actor);
-                    deskChanged = true;
-                }
+                const reaction =
+                    trip && reactionAt(trip.greetings, seatId, walkTime, trip.actor.root.position);
+                if (!actor.work(seatId, elapsed, reaction)) continue;
+                chairs.follow(seatId, actor);
+                deskChanged = true;
             }
         }
         if ((reveal || snowing || (working.size && !reduceMotion.matches)) && !frame)
@@ -280,11 +295,36 @@ export function createViewer(
         dirty = true;
         if (!frame) frame = requestAnimationFrame(draw);
     }
+    function celebrate(seatId: number, start: number) {
+        for (const [actor, routine] of working) {
+            if (routine.seatId !== seatId) continue;
+            if (reduceMotion.matches) {
+                routine.start = performance.now();
+                return;
+            }
+            routine.start = null;
+            celebration = { actor, seatId, start };
+            canvas.dataset.celebrating = desks[seatId]!;
+            invalidate();
+            return;
+        }
+    }
+    function endCelebration() {
+        if (!celebration) return;
+        const { actor, seatId } = celebration;
+        celebration = undefined;
+        delete canvas.dataset.celebrating;
+        working.get(actor)!.start = performance.now();
+        actor.work(seatId, 0);
+        chairs.follow(seatId, actor);
+        invalidate();
+    }
     function restAtDesks() {
+        endCelebration();
         settleDesk();
         for (const [actor, { seatId }] of working) {
-            if (game) actor.work(seatId, 0);
-            else actor.atDesk(seatId, 0);
+            actor.work(seatId, 0);
+            chairs.set(seatId, 1, 0);
         }
         invalidate();
     }
@@ -327,6 +367,7 @@ export function createViewer(
     function stop() {
         settleDesk();
         if (preview) {
+            if (selected) chairs.set(selected.id, 0, 0);
             for (const desk of previewDesks.values()) {
                 if (desk.root.visible) renderer.shadowMap.needsUpdate = true;
                 desk.root.visible = false;
@@ -423,8 +464,15 @@ export function createViewer(
         invalidate();
     }
 
-    function sit(actor: Occupant, name: MemberName, seat: Seat, route = createWalk(seat)) {
+    function sit(
+        actor: Occupant,
+        name: MemberName,
+        seat: Seat,
+        walk?: ReturnType<typeof createWalk>
+    ) {
+        const route = walk ?? createWalk(seat);
         actor.sit(route.sample(route.duration), seat.id);
+        chairs.set(seat.id, 1, 0);
         const { x, y, z, yaw, side } = deskPlacement(seat);
         // Reuse David's setup for either drawer orientation in the tour.
         let setup = previewDesks.get(side);
@@ -444,8 +492,9 @@ export function createViewer(
         desks[seat.id] = name;
         canvas.dataset.desks = desks.join(',');
         labels[seat.id]!.y = 1.78;
-        if (game || !reduceMotion.matches)
-            working.set(actor, { seatId: seat.id, start: performance.now() });
+        // Hold the seated pose until the card closes, including on a restored board.
+        const pending = game && (walk !== undefined || game.pendingSeat === seat.id);
+        working.set(actor, { seatId: seat.id, start: pending ? null : performance.now() });
         if (game) actor.mesh.castShadow = true;
         renderer.shadowMap.needsUpdate = true;
         return setup;
@@ -543,11 +592,14 @@ export function createViewer(
         select,
         walk,
         finishWalk,
+        celebrate,
+        endCelebration,
         finishGame,
         zoom,
         dispose() {
             observer.disconnect();
             delete canvas.dataset.revealing;
+            delete canvas.dataset.celebrating;
             delete canvas.dataset.desks;
             delete canvas.dataset.walker;
             if (frame) cancelAnimationFrame(frame);

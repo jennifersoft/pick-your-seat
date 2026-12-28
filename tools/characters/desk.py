@@ -3,10 +3,19 @@
 from math import cos, exp, pi, sin
 
 from mathutils import Matrix, Vector
+from motion import (
+    EYE,
+    KNUCKLES,
+    align,
+    keyboard_pose,
+    knee_position,
+    palm_rotation,
+    pivot,
+    rotate,
+    smooth,
+)
 
-from motion import EYE, KNUCKLES, align, keyboard_pose, knee_position, palm_rotation, pivot, rotate, smooth
-
-GESTURES = {'Desk': 5, 'Typing': 3.2, 'Reading': 3.8, 'Welcome': 2}
+GESTURES = {'Desk': 5, 'Typing': 3.2, 'Reading': 3.8, 'DualReading': 4.8, 'Welcome': 2}
 
 
 def welcome_arm(t, raised, shoulder, elbow, wrist, hand):
@@ -40,10 +49,16 @@ def desk(gesture, t, seat_id, joints, P, N):
         raised = hold(0.04, 0.48, 1.52, 1.96)
         nod = 0.083 * hold(0.40, 0.63, 0.68, 0.95)
         blinks = (0.57,)
+    elif gesture == 'DualReading':
+        # Read each screen for a beat. The shoulders follow the head a little later.
+        lift = hold(0.10, 0.76, 4.15, 4.78)
+        glance = 1.76 * (hold(0.12, 0.86, 1.95, 2.63) - hold(1.95, 2.63, 4.00, 4.74))
+        nod = 0.075 * hold(1.08, 1.43, 1.54, 1.84) + 0.062 * hold(3.1, 3.44, 3.51, 3.86)
+        blinks = (0.24, 2.21, 4.34)
     elif gesture == 'Reading':
         # Lift the gaze, scan across the screen, then give a small nod.
         lift = hold(0.08, 0.72, 3.07, 3.76)
-        glance = -1.35 * hold(0.12, 0.91, 1.44, 2.28) + 0.61 * hold(1.58, 2.36, 2.78, 3.58)
+        glance = -0.46 * hold(0.12, 0.91, 1.44, 2.28) + 0.38 * hold(1.58, 2.36, 2.78, 3.58)
         nod = 0.085 * hold(2.45, 2.73, 2.78, 3.13)
         blinks = (0.41, 2.71)
     elif gesture == 'Typing':
@@ -61,8 +76,15 @@ def desk(gesture, t, seat_id, joints, P, N):
     blink = max(exp(-(((t - at) / 0.062) ** 2)) for at in blinks)
     center = Vector((0, -0.018, 0.621))
     pelvis = Matrix.Translation(center - P)
-    chest = pivot(P, center, rotate(0.153 - 0.014 * breath + 0.3 * nod - 0.035 * lift, 0, 0.029 * glance))
-    head = pivot(N, chest @ N, rotate(0.06 - 0.125 * lift + nod, -0.035 * glance, 0.19 * glance))
+    # Let the backrest take a little weight while reading. Draw the elbows
+    # in with the shoulders while keeping fingertips resting on the keys.
+    recline = 0.13 * lift
+    torso = 0.029 * glance
+    if gesture == 'DualReading':
+        torso = 0.073 * (hold(0.25, 1, 2.04, 2.81) - hold(2.04, 2.81, 4.08, 4.80))
+    chest = pivot(P, center, rotate(0.153 - 0.014 * breath + 0.3 * nod - recline, 0, torso))
+    pitch = 0.06 + nod + (-0.125 if gesture == 'Desk' else 0.09) * lift
+    head = pivot(N, chest @ N, rotate(pitch, -0.035 * glance, 0.19 * glance))
     eyes = head @ pivot(EYE, EYE, Matrix.Diagonal((1, 1, 1 - 0.95 * blink, 1)))
     pose = {'Pelvis': pelvis, 'Chest': chest, 'Head': head, 'Blink': eyes}
 
@@ -78,6 +100,7 @@ def desk(gesture, t, seat_id, joints, P, N):
         tap = 0.011 * (first * sin(phase) + second * sin(0.84 * phase))
         reach = (first + second) * sin(5 * t + side)
         elbow, wrist = keyboard_pose(seat_id, side, tap, reach)
+        elbow.y += 0.21 * recline
         hand = palm_rotation(side, -1.49 + 4 * tap, tap=tap)
         if raised and side == -1:
             elbow, wrist, hand = welcome_arm(t, raised, chest @ S, elbow, wrist, hand)

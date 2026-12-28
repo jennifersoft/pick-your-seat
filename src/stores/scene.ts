@@ -25,6 +25,8 @@ export const useSceneStore = defineStore('scene', () => {
     const playerStep = ref(MemberStep.Ready);
     const goingSeatIndex = ref<number>(-1);
     const cardOrNull = ref<Card | null>(null);
+    // The portrait and the seated character share one clock, even after a WebGL retry.
+    const celebrationStart = ref<number | null>(null);
 
     const currentPlayerNameOrNull = ref<MemberName | null>(null);
     const seats = ref<(MemberName | null)[]>(Array(SEATS_CARD.length).fill(null));
@@ -36,11 +38,14 @@ export const useSceneStore = defineStore('scene', () => {
         goingSeatIndex.value = -1;
         currentPlayerNameOrNull.value = null;
         cardOrNull.value = null;
+        celebrationStart.value = null;
         seats.value.fill(null);
     };
 
     const closeCardLayer = () => {
+        if (cardOrNull.value === null) return;
         cardOrNull.value = null;
+        celebrationStart.value = performance.now();
     };
     const startGame = () => {
         playYear.value = new Date().getFullYear();
@@ -73,6 +78,7 @@ export const useSceneStore = defineStore('scene', () => {
 
     const confirmAndNext = () => {
         if (playerStep.value !== MemberStep.Found || cardOrNull.value !== null) return;
+        celebrationStart.value = null;
         playerStep.value = MemberStep.Ready;
         currentPlayerNameOrNull.value = null;
         goingSeatIndex.value = -1;
@@ -89,6 +95,7 @@ export const useSceneStore = defineStore('scene', () => {
         goingSeatIndex,
         startFindSeat,
         cardOrNull,
+        celebrationStart,
         seatDown,
         playerStep,
         currentPlayerNameOrNull,

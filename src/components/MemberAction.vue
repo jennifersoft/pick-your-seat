@@ -12,14 +12,13 @@ const {
     goingSeatIndex,
     playerStep,
     seatsFull,
+    celebrationStart,
     cardOrNull
 } = storeToRefs(store);
 const finding = computed(() => playerStep.value === MemberStep.Finding);
-// Keep the card-close time across resizes and WebGL renderer replacements.
 const motion = computed<PortraitMotion>(() => {
-    const waving = finding.value && !props.disabled;
-    const confirmed = playerStep.value === MemberStep.Found && !cardOrNull.value;
-    return { kind: waving ? 'wave' : confirmed ? 'confirm' : 'idle', start: performance.now() };
+    if (celebrationStart.value !== null) return { kind: 'confirm', start: celebrationStart.value };
+    return { kind: finding.value && !props.disabled ? 'wave' : 'idle', start: performance.now() };
 });
 const canvas = useTemplateRef('canvas');
 const unavailable = ref(false);

@@ -39,6 +39,29 @@ it('빈자리 중 마지막 자리를 뽑으면 중앙 좌석 카드가 나오�
     expect(scene.goingSeatIndex).toBe(11);
 });
 
+it('카드를 처음 닫은 시각만 공유하고 다음 멤버와 새 게임에 넘기지 않는다', () => {
+    const scene = useSceneStore(createPinia());
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    scene.startGame();
+    scene.closeCardLayer();
+    expect(scene.celebrationStart).toBeNull();
+    scene.startFindSeat('david');
+    scene.seatDown();
+    expect(scene.celebrationStart).toBeNull();
+    scene.closeCardLayer();
+    clock.mockReturnValue(900);
+    scene.closeCardLayer();
+    expect(scene.celebrationStart).toBe(0);
+    scene.confirmAndNext();
+    expect(scene.celebrationStart).toBeNull();
+    scene.startFindSeat('potato');
+    scene.seatDown();
+    scene.closeCardLayer();
+    expect(scene.celebrationStart).toBe(900);
+    scene.reset();
+    expect(scene.celebrationStart).toBeNull();
+});
+
 it('13명에게 서로 다른 자리를 배정하고 게임을 다시 시작하면 모든 좌석이 비워진다', () => {
     const scene = useSceneStore(createPinia());
     scene.startGame();

@@ -8,7 +8,13 @@ import { MemberStep, memberLabel, seatNumber } from './types';
 
 const emit = defineEmits<{ ready: []; unavailable: [] }>();
 const store = useSceneStore();
-const { currentPlayerNameOrNull: player, goingSeatIndex, seats, playerStep } = storeToRefs(store);
+const {
+    currentPlayerNameOrNull: player,
+    goingSeatIndex,
+    seats,
+    playerStep,
+    celebrationStart
+} = storeToRefs(store);
 const walking = computed(() => playerStep.value === MemberStep.Finding);
 const finished = computed(() => store.seatsFull && playerStep.value === MemberStep.Ready);
 const places = computed(() => locations.map(({ id }) => ({ id, name: seats.value[id] })));
@@ -26,11 +32,15 @@ onMounted(async () => {
             canvas.value,
             Array.from(pins.value!.querySelectorAll('[data-seat]')),
             office,
-            { seats: seats.value }
+            {
+                seats: seats.value,
+                pendingSeat: store.cardOrNull ? goingSeatIndex.value : undefined
+            }
         );
         if (finished.value) viewer.finishGame();
         if (walking.value) startWalk();
         else if (view.value !== 'overview') viewer.switchView(view.value);
+        playCelebration(celebrationStart.value);
         emit('ready');
     } catch (cause) {
         console.warn('3D 사무실을 불러오지 못했습니다.', cause);
@@ -50,8 +60,14 @@ function startWalk() {
     if (seat && player.value) viewer?.walk(seat, player.value, store.seatDown);
 }
 
+function playCelebration(start: number | null) {
+    if (start !== null) viewer?.celebrate(goingSeatIndex.value, start);
+}
+
+watch(celebrationStart, playCelebration);
 watch(playerStep, (step) => {
     if (step === MemberStep.Ready) {
+        viewer?.endCelebration();
         if (finished.value) viewer?.finishGame();
         switchTo(view.value);
     } else if (step === MemberStep.Finding) startWalk();

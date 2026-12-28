@@ -105,10 +105,13 @@ test('창가에서는 창밖에만 눈이 내리고 평면과 동작 줄이기�
     }
 });
 
-test('모바일에서 조명 파일 하나가 누락돼도 기본 재질로 자리를 뽑을 수 있다', async ({ page }) => {
+test('모바일에서 조명과 의자 직물 파일이 누락돼도 기본 재질로 자리를 뽑을 수 있다', async ({
+    page
+}) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.route('**/floor-*.jpg', (route) => route.abort());
+    await page.route('**/chair-*.png', (route) => route.abort());
     const fallback = page.waitForEvent('console', (message) =>
         message.text().includes('기본 재질')
     );

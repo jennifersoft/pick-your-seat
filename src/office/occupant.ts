@@ -1,6 +1,7 @@
 import {
     AnimationMixer,
     AnimationClip,
+    AnimationUtils,
     SkinnedMesh,
     Skeleton,
     Sphere,
@@ -19,6 +20,23 @@ import type { WalkPose } from './walk';
 import castUrl from './members.glb?url';
 
 let pending: Promise<Cast> | undefined;
+
+// Scale the shared clock for the path and the skeleton together to keep foot contact.
+const pace: Record<MemberName, number> = {
+    aaron: 0.98,
+    aiden: 1.035,
+    albert: 0.965,
+    alvin: 0.99,
+    arnold: 1.005,
+    chalse: 1.04,
+    david: 1,
+    kevin: 0.975,
+    potato: 1.055,
+    ryan: 0.985,
+    sam: 1.025,
+    taylor: 1.05,
+    yoha: 0.995
+};
 
 // Defer the download until the first visit to the office. Both viewports use
 // the same decoded geometry and tracks. A failed request can be retried.
@@ -46,7 +64,10 @@ export async function parseCharacters(buffer: ArrayBuffer) {
         NAMES.map((name) => {
             const member = scene.getObjectByName(name);
             if (!(member instanceof SkinnedMesh)) throw new Error(`Missing character: ${name}`);
-            return [name, member] as const;
+            const wave = clip('Greet_' + name);
+            // Convert just once, before sharing these tracks between viewports.
+            const gait = AnimationUtils.makeClipAdditive(clip('Gait_' + name));
+            return [name, { member, wave, gait }] as const;
         })
     );
     function clip(name: string) {
@@ -54,7 +75,8 @@ export async function parseCharacters(buffer: ArrayBuffer) {
         if (!animation) throw new Error(`Missing animation: ${name}`);
         return animation;
     }
-    const wave = clip('Greet');
+    const desk = clip('Desk');
+    const highDesk = clip('DeskHigh');
     // Blender actions are keyed by physical seat ID, independent of its display number.
     const walks = seats.map(({ id }) => clip('Seat' + String(id).padStart(2, '0')));
 
@@ -62,7 +84,8 @@ export async function parseCharacters(buffer: ArrayBuffer) {
         const root = group(parent);
         // Blender faces +Z after glTF conversion. The office routes face -Z.
         const rig = group(root, 0, 0, 0, Math.PI);
-        const mesh = members.get(name)!.clone();
+        const { member, wave, gait } = members.get(name)!;
+        const mesh = member.clone();
         // Clone only this member's skeleton, so the greeting never moves a seated member.
         const source = mesh.skeleton;
         const pelvis = source.getBoneByName('Pelvis')!.clone();
@@ -74,9 +97,10 @@ export async function parseCharacters(buffer: ArrayBuffer) {
         mesh.receiveShadow = true;
         rig.add(mesh, pelvis);
         const mixer = new AnimationMixer(rig);
+        const accent = mixer.clipAction(gait);
         let current: AnimationClip | undefined;
 
-        function sample(animation: AnimationClip, seconds: number) {
+        function sample(animation: AnimationClip, seconds: number, walk?: WalkPose) {
             const action = mixer.clipAction(animation);
             if (current !== animation) {
                 mixer.stopAllAction();
@@ -85,6 +109,15 @@ export async function parseCharacters(buffer: ArrayBuffer) {
                 action.clampWhenFinished = true;
                 action.paused = true;
             }
+            if (walk?.strength) {
+                // One cycle spans two steps. Fade it out before the chair sidestep.
+                if (!accent.isScheduled()) {
+                    accent.reset().play();
+                    accent.paused = true;
+                }
+                accent.time = ((walk.beat % 2) / 2) * gait.duration;
+                accent.setEffectiveWeight(walk.strength);
+            } else if (accent.isScheduled()) accent.stop();
             // The route clock owns playback, including seeking directly to the last frame.
             action.time = Math.min(seconds, animation.duration);
             mixer.update(0);
@@ -104,7 +137,7 @@ export async function parseCharacters(buffer: ArrayBuffer) {
         function pose(state: WalkPose, seatId: number, elapsedMs: number) {
             root.position.copy(state.position);
             root.rotation.y = state.yaw;
-            sample(walks[seatId]!, elapsedMs / 1000);
+            sample(walks[seatId]!, elapsedMs / 1000, state);
             shadow.scale.setScalar(1 - state.settle * 0.45);
             for (const { mark, bone } of feet) {
                 root.worldToLocal(bone.getWorldPosition(point));
@@ -123,11 +156,17 @@ export async function parseCharacters(buffer: ArrayBuffer) {
             pose(state, seatId, duration(seatId));
         }
 
+        function atDesk(seatId: number, elapsedMs: number) {
+            const clip = seatId === 12 ? highDesk : desk;
+            sample(clip, elapsedMs / 1000);
+            return elapsedMs < clip.duration * 1000;
+        }
+
         function greet(waving: boolean, seconds: number) {
             root.rotation.y = -0.22;
             sample(waving ? wave : walks[0]!, waving ? seconds % wave.duration : 0);
         }
 
-        return { root, mesh, pose, sit, duration, greet };
+        return { root, mesh, pose, sit, duration, greet, atDesk, pace: pace[name] };
     };
 }

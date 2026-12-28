@@ -5,6 +5,8 @@ export interface WalkPose {
     position: Vector3;
     yaw: number;
     distance: number;
+    /** Integer beats correspond to alternating planted feet. */
+    beat: number;
     strength: number;
     settle: number;
     turn: number;
@@ -14,7 +16,7 @@ export interface WalkPose {
     lateral: number;
 }
 
-const { smoothstep, clamp } = MathUtils;
+const { smoothstep, clamp, lerp } = MathUtils;
 
 export function createWalk(seat: Seat) {
     const path = routeTo(seat);
@@ -40,7 +42,7 @@ export function createWalk(seat: Seat) {
     const last = segments.at(-1)!;
     const lateral = -seat.facing * last.direction.x * last.length;
     // Start tucking in the arms and shortening the stride earlier at that gap.
-    const turnStart = last.start - (seat.id === 0 ? 1.12 : 0.8);
+    const turnStart = last.start - (seat.id === 0 ? 1.25 : 1.05);
     const corners = segments.slice(1).map((next, i) => {
         const prev = segments[i]!;
         // Face the desk *before* the sideways step, even on the short end routes.
@@ -49,23 +51,63 @@ export function createWalk(seat: Seat) {
         return {
             at: next.start,
             bend: next.direction.clone().sub(prev.direction),
-            radius: Math.min(0.28, prev.length / 2, next.length / 2),
+            radius: next === last ? 0 : Math.min(0.28, prev.length / 2, next.length / 2),
             angle: Math.atan2(Math.sin(delta), Math.cos(delta)),
-            start: next === last ? turnStart : next.start - 0.46,
-            finish: Math.min(last.start, next.start + 0.46)
+            start: next === last ? turnStart : Math.max(0, next.start - 0.64),
+            finish: Math.min(last.start, next.start + 0.64)
         };
     });
 
-    const travelMs = Math.min(6300, total * 285);
-    const duration = travelMs + 550;
-    const stopMs = travelMs + 180;
-    const speed = total / travelMs;
+    // Give bends more of the walking time. Equal beats then land closer together
+    // at the corners and the partition, while keeping the straight sections brisk.
+    function effort(distance: number) {
+        let cost = distance + 0.46 * smoothstep(distance, turnStart, last.start);
+        for (const c of corners) {
+            cost += 0.12 * Math.abs(c.angle) * smoothstep(distance, c.start, c.finish);
+        }
+        return cost;
+    }
+    const budget = effort(last.start);
+    const strides = Math.round(budget / 0.94);
+    const marks = [0];
+    for (let i = 1; i < strides; i++) {
+        const target = (i * budget) / strides;
+        let low = 0,
+            high = last.start;
+        for (let n = 0; n < 18; n++) {
+            const mid = (low + high) / 2;
+            if (effort(mid) < target) low = mid;
+            else high = mid;
+        }
+        marks.push((low + high) / 2);
+    }
+    // Take a short closing step so neither foot is left back in the aisle.
+    marks.push(last.start - 0.2, last.start);
+    const steps = marks.length - 1;
+    // Right foot on even beats. Finish on the supporting leg so the other
+    // foot can lead into the chair, including on mirrored routes.
+    const firstBeat = (steps + (lateral > 0 ? 1 : 0)) % 2;
+    const approachMs = Math.min(5800, budget * 285);
+    const sideMs = 550;
+    const stopMs = approachMs + sideMs;
+    const duration = stopMs + 485;
+
+    // Hermite interpolation gives a continuous speed and brakes into the sidestep.
+    function progress(beat: number) {
+        const i = Math.min(Math.floor(beat), steps - 1);
+        const u = beat - i;
+        const a = marks[i]!,
+            b = marks[i + 1]!;
+        const v0 = i === 0 ? 0.35 * b : (b - marks[i - 1]!) / 2;
+        const v1 = i === steps - 1 ? 0 : (marks[i + 2]! - a) / 2;
+        return lerp(a, b, smoothstep(u, 0, 1)) + (v0 * (1 - u) - v1 * u) * u * (1 - u);
+    }
 
     function sample(elapsedMs: number): WalkPose {
         const time = clamp(elapsedMs, 0, duration);
-        // Brake linearly over the last 360 ms, with no change in velocity at the join.
-        const remaining = Math.max(0, stopMs - time);
-        const distance = remaining < 360 ? total - (speed * remaining ** 2) / 720 : speed * time;
+        const beat = steps * Math.min(time / approachMs, 1);
+        const step = smoothstep(time, approachMs, stopMs);
+        const distance = step === 1 ? total : progress(beat) + last.length * step;
         const segment = segments.find((s) => distance <= s.end)!;
         const position =
             distance === total
@@ -79,21 +121,35 @@ export function createWalk(seat: Seat) {
             const inset = corner.radius - Math.abs(distance - corner.at);
             if (inset > 0) position.addScaledVector(corner.bend, inset ** 2 / (4 * corner.radius));
             const body = smoothstep(distance, corner.start, corner.finish);
-            const look = smoothstep(distance + 0.22, corner.start, corner.finish);
+            const look = smoothstep(distance + 0.31, corner.start, corner.finish);
             yaw += corner.angle * body;
-            headYaw += corner.angle * (look - body) * 0.54;
+            headYaw += corner.angle * (look - body) * 0.61;
         }
 
         const strength =
             smoothstep(distance, 0, 0.64) * (1 - smoothstep(distance, turnStart, last.start));
         const settle = smoothstep(time, stopMs, duration);
-        // Begin shifting the feet just ahead of the torso to clear the partition.
         const turn = smoothstep(distance, turnStart - 0.12, last.start) * (1 - settle);
-        const step = clamp(1 - (total - distance) / last.length, 0, 1);
-        // Step in front of the chair, then lower onto its centre.
-        position.z += seat.facing * 0.236 * smoothstep(step, 0, 0.84) * (1 - settle);
-        return { position, yaw, distance, strength, settle, turn, headYaw, step, lateral };
+        // Move forward between desk and chair. In the tight corner at the door
+        // wait until the sidestep, or the shoulder would meet the desk edge.
+        const forward =
+            seat.id === 0
+                ? smoothstep(step, 0, 0.88)
+                : smoothstep(distance, last.start - 1.04, last.start);
+        position.z += seat.facing * 0.236 * forward * (1 - settle);
+        return {
+            position,
+            yaw,
+            distance,
+            beat: beat + firstBeat,
+            strength,
+            settle,
+            turn,
+            headYaw,
+            step,
+            lateral
+        };
     }
 
-    return { duration, sample };
+    return { duration, sample, approachMs, sideMs, steps };
 }

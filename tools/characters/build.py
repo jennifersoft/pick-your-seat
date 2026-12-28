@@ -262,7 +262,7 @@ def member(name):
 
 output = Path(sys.argv[sys.argv.index('--') + 1]).resolve()
 models = [member(name) for name in sorted(['david', *clothes.palette])]
-actions = animate(obj, joints, P, N)
+actions = animate(obj, joints, P, N, [model.name for model in models])
 bpy.ops.export_scene.gltf(
     filepath=str(output / 'members.glb'),
     export_format='GLB',

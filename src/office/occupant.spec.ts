@@ -86,3 +86,78 @@ it('어느 멤버든 모든 좌석에서 같은 뼈대로 이동하고 패널의
     }
     expect(geometries.size).toBe(NAMES.length);
 });
+
+it('같은 경로와 보폭에서도 13명의 걸음걸이와 인사 동작이 각각 다르다', () => {
+    const seat = seats[10]!;
+    const { sample, steps, approachMs } = createWalk(seat);
+    const walking = new Set<string>();
+    const greetings = new Set<string>();
+    for (const name of NAMES) {
+        const actor = createOccupant(new Scene(), name);
+        const hand = () =>
+            joint(actor, 'HandR')
+                .toArray()
+                .map((value) => value.toFixed(3));
+        // Compare the same phases of a two-step cycle, independent of playback speed.
+        const stride = [2.5, 3.5].map((beat) => {
+            const ms = (beat * approachMs) / steps;
+            actor.pose(sample(ms), seat.id, ms);
+            return hand();
+        });
+        walking.add(stride.join());
+        const wave = [0, 0.25, 0.75, 1.8].map((seconds) => {
+            actor.greet(true, seconds);
+            return hand();
+        });
+        greetings.add(wave.join());
+    }
+    expect(walking.size).toBe(NAMES.length);
+    expect(greetings.size).toBe(NAMES.length);
+});
+
+it('코너에서도 지지하는 발은 미끄러지지 않고 옆걸음 중 한 발은 바닥에 닿는다', () => {
+    const actor = createOccupant(new Scene(), 'potato');
+    for (const seat of seats) {
+        const { sample, steps, approachMs, sideMs } = createWalk(seat);
+        const beatMs = approachMs / steps;
+        for (let i = 1; i < steps; i++) {
+            const shoe = (i + sample(0).beat) % 2 ? 'ShoeL' : 'ShoeR';
+            function planted(ms: number) {
+                actor.pose(sample(ms), seat.id, ms);
+                return joint(actor, shoe);
+            }
+            const start = planted((i - 0.15) * beatMs);
+            const end = planted((i + 0.15) * beatMs);
+            expect(end.distanceTo(start)).toBeLessThan(0.012);
+        }
+        for (let ms = approachMs; ms < approachMs + sideMs; ms += 25) {
+            actor.pose(sample(ms), seat.id, ms);
+            const low = Math.min(joint(actor, 'ShoeL').y, joint(actor, 'ShoeR').y);
+            // Allow up to 1 cm of interpolation error between the 30 fps keys.
+            expect(Math.abs(low - 0.109)).toBeLessThan(0.01);
+        }
+    }
+});
+
+it('두 책상 높이에서 손을 움직이고 모니터를 본 뒤 착석 자세로 돌아온다', () => {
+    const actor = createOccupant(new Scene(), 'david');
+    for (const seat of [seats[10]!, seats[12]!]) {
+        const { sample, duration } = createWalk(seat);
+        actor.sit(sample(duration), seat.id);
+        const wrist = joint(actor, 'HandR');
+        const foot = joint(actor, 'ShoeL');
+        const head = actor.mesh.skeleton.getBoneByName('Head')!;
+        const rotation = () => head.quaternion.clone().normalize();
+        const initial = rotation();
+        expect(actor.atDesk(seat.id, 0)).toBe(true);
+        expect(joint(actor, 'HandR').distanceTo(wrist)).toBeLessThan(0.005);
+        actor.atDesk(seat.id, 500);
+        expect(joint(actor, 'HandR').distanceTo(wrist)).toBeGreaterThan(0.008);
+        actor.atDesk(seat.id, 2000);
+        expect(rotation().angleTo(initial)).toBeGreaterThan(0.1);
+        expect(joint(actor, 'ShoeL').distanceTo(foot)).toBeLessThan(0.005);
+        expect(actor.atDesk(seat.id, 5100)).toBe(false);
+        expect(rotation().angleTo(initial)).toBeLessThan(0.005);
+        expect(joint(actor, 'HandR').distanceTo(wrist)).toBeLessThan(0.005);
+    }
+});

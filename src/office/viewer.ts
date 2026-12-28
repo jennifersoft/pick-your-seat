@@ -103,6 +103,7 @@ export function createViewer(
         dirty = true;
     let selected: Seat | undefined;
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const working = new Map<Occupant, { seatId: number; start: number }>();
     let preview: Occupant | undefined;
     let trip:
         | {
@@ -157,7 +158,7 @@ export function createViewer(
         frame = 0;
         if (trip) {
             const { route, actor, seat, start, done } = trip;
-            const elapsed = now - start;
+            const elapsed = Math.max(0, now - start) * actor.pace;
             if (elapsed >= actor.duration(seat.id)) {
                 finishWalk();
                 done();
@@ -197,7 +198,14 @@ export function createViewer(
             model.rear.visible = dir.z > 0.06;
             if (!trip || !game) anchorPins();
         }
-        if (dirty || trip) {
+        // Animate only recent arrivals, then stop requesting frames while idle.
+        const typing = working.size > 0;
+        for (const [actor, { seatId, start }] of working) {
+            const elapsed = reduceMotion.matches ? 0 : Math.max(0, now - start);
+            if (!actor.atDesk(seatId, elapsed) || reduceMotion.matches) working.delete(actor);
+        }
+        if (working.size && !frame) frame = requestAnimationFrame(draw);
+        if (dirty || trip || typing) {
             renderer.render(scene, camera);
             dirty = false;
         }
@@ -234,7 +242,10 @@ export function createViewer(
     }
 
     function stop() {
-        if (preview) preview.root.visible = false;
+        if (preview) {
+            working.delete(preview);
+            preview.root.visible = false;
+        }
         if (selected) labels[selected.id]!.y = 1.22;
         delete canvas.dataset.walker;
         trip = undefined;
@@ -337,6 +348,8 @@ export function createViewer(
         trip = undefined;
         delete canvas.dataset.walker;
         sit(actor, seat, route);
+        if (!reduceMotion.matches)
+            working.set(actor, { seatId: seat.id, start: performance.now() });
         if (game) {
             const [x, z] = seat.chair;
             marker.position.set(x, 0.017, z);

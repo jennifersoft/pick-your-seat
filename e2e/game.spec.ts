@@ -105,6 +105,8 @@ async function checkDownloads(page: Page) {
 test('입체 시점은 출입문과 생수대 쪽 폭이 같고 회전 후에도 등각 구도로 초기화된다', async ({
     page
 }) => {
+    // Only camera changes need a render while we measure seat positions on software WebGL.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('./');
     await page.getByRole('button', { name: '시작하기' }).click();
     const pins = page.locator('.game-board [data-seat]');

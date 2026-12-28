@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 
 test('사무실 시점, 13개 좌석, 창가·뒤편·중앙 이동과 게임 복귀', async ({ page }) => {
+    // Keep the background still throughout the tour, including the walk comparison.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     const errors: string[] = [];
     const textures = new Set<string>();
     page.on('pageerror', (err) => errors.push(err.message));
@@ -49,8 +51,6 @@ test('사무실 시점, 13개 좌석, 창가·뒤편·중앙 이동과 게임 �
         await expect(page.getByText('David 도착')).toBeVisible();
     }
 
-    // Freeze the snowfall so only the walking figure changes between frames.
-    await page.emulateMedia({ reducedMotion: 'reduce' });
     await button('다시 걷기').click();
     await page.clock.fastForward(350);
     await expect(page.locator('.tour img[src*="/animate/"]')).toHaveCount(0);

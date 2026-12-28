@@ -56,7 +56,7 @@ it.each(NAMES)('%s의 Blender 모델이 걸어가거나 이동을 건너뛰어�
     expect(actor.root.position.toArray()).toEqual([seat.chair[0], 0, seat.chair[1]]);
 });
 
-it('어느 멤버든 모든 좌석에서 같은 뼈대로 이동하고 패널의 인사 동작은 독립적이다', () => {
+it('어느 멤버든 모든 좌석에서 같은 뼈대로 이동하고 패널의 인사와 당첨 동작은 독립적이다', () => {
     const scene = new Scene();
     const geometries = new Set();
     for (const name of NAMES) {
@@ -82,6 +82,7 @@ it('어느 멤버든 모든 좌석에서 같은 뼈대로 이동하고 패널의
         expect(joint(portrait, 'HandR').distanceTo(hand)).toBeGreaterThan(0.03);
         portrait.greet(false, 0);
         expect(joint(portrait, 'HandR').y).toBeLessThan(hand.y - 0.45);
+        portrait.confirm(0.6);
         expect(poseOf(actor)).toEqual(seated);
     }
     expect(geometries.size).toBe(NAMES.length);
@@ -113,6 +114,28 @@ it('같은 경로와 보폭에서도 13명의 걸음걸이와 인사 동작이 �
     }
     expect(walking.size).toBe(NAMES.length);
     expect(greetings.size).toBe(NAMES.length);
+});
+
+it('13명 모두 서로 다른 당첨 동작을 한 번만 재생하고 마지막 자세를 유지한다', () => {
+    const reactions = new Set<string>();
+    for (const name of NAMES) {
+        const actor = createOccupant(new Scene(), name);
+        // Compare motion relative to each member's starting pose, including quiet nods.
+        const joints = ['HandL', 'HandR', 'Blink'];
+        expect(actor.confirm(0)).toBe(true);
+        const start = joints.map((key) => joint(actor, key));
+        const motion = [0.25, 0.5, 0.75, 1, 1.25].flatMap((seconds) => {
+            expect(actor.confirm(seconds)).toBe(true);
+            return joints.flatMap((key, i) => joint(actor, key).sub(start[i]!).toArray());
+        });
+        expect(Math.max(...motion.map(Math.abs)), name).toBeGreaterThan(0.01);
+        reactions.add(motion.map((value) => Math.round(value * 100)).join());
+        expect(actor.confirm(3)).toBe(false);
+        const settled = poseOf(actor);
+        expect(actor.confirm(8)).toBe(false);
+        expect(poseOf(actor)).toEqual(settled);
+    }
+    expect(reactions.size).toBe(NAMES.length);
 });
 
 it('코너에서도 지지하는 발은 미끄러지지 않고 옆걸음 중 한 발은 바닥에 닿는다', () => {

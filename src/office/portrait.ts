@@ -3,6 +3,11 @@ import type { MemberName } from '@/components/types';
 import type { Cast, Occupant } from './occupant';
 export { loadCharacters } from './occupant';
 
+export interface PortraitMotion {
+    kind: 'idle' | 'wave' | 'confirm';
+    start: number;
+}
+
 export function createPortrait(canvas: HTMLCanvasElement, createOccupant: Cast) {
     const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true });
     const scene = new Scene();
@@ -17,15 +22,21 @@ export function createPortrait(canvas: HTMLCanvasElement, createOccupant: Cast) 
 
     let member: MemberName | null = null;
     let actor: Occupant | undefined;
-    let waving = false;
-    let start = 0;
+    let motion: PortraitMotion = { kind: 'idle', start: 0 };
     let frame = 0;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
     function draw(now: number) {
         if (!actor) return;
-        const animate = waving && !reduced.matches;
-        actor.greet(waving, animate ? (now - start) / 1000 : 0);
+        const elapsed = Math.max(0, now - motion.start) / 1000;
+        let animate = false;
+        if (motion.kind === 'confirm' && !reduced.matches) {
+            animate = actor.confirm(elapsed);
+        } else {
+            const waving = motion.kind === 'wave';
+            animate = waving && !reduced.matches;
+            actor.greet(waving, animate ? elapsed : 0);
+        }
         renderer.render(scene, camera);
         if (animate) frame = requestAnimationFrame(draw);
     }
@@ -54,14 +65,17 @@ export function createPortrait(canvas: HTMLCanvasElement, createOccupant: Cast) 
     }
 
     return {
-        show(name: MemberName | null, animate: boolean) {
+        show(name: MemberName | null, next: PortraitMotion) {
             if (name !== member) {
                 clearActor();
-                if (name) actor = createOccupant(scene, name);
-                start = performance.now();
+                if (name) {
+                    actor = createOccupant(scene, name);
+                    // Leave room for the sprout at the top of Potato's jump.
+                    if (name === 'potato') actor.root.scale.setScalar(0.95);
+                }
                 member = name;
             }
-            waving = animate;
+            motion = next;
             refresh();
         },
         dispose() {

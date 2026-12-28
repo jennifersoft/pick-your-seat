@@ -316,6 +316,40 @@ test('착석 5초 이후에도 동작을 이어가고 동작 줄이기를 켜면
     expect((await canvas.screenshot()).equals(still)).toBe(false);
 });
 
+test('카드를 닫은 뒤 한 번만 기뻐하고 패널을 복구해도 당첨 동작을 반복하지 않는다', async ({
+    page
+}) => {
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await pauseGameClock(page);
+    await page.goto('./');
+    await button('시작하기').click();
+    await drawFirstEmptySeat(page, 'david');
+    const portrait = await checkCharacter(page, 'david');
+    await button('이동 건너뛰기').click();
+    // Leave the card open longer than the entire reaction.
+    await page.clock.fastForward(3500);
+    await button('카드 확인').click();
+    const initial = await portrait.screenshot();
+    await page.clock.fastForward(600);
+    const reacting = await portrait.screenshot();
+    expect(reacting.equals(initial)).toBe(false);
+    await expect(button('다음 멤버')).toBeEnabled();
+    await page.clock.fastForward(2400);
+    const settled = await portrait.screenshot();
+    expect(settled.equals(reacting)).toBe(false);
+    await page.clock.fastForward(700);
+    expect((await portrait.screenshot()).equals(settled)).toBe(true);
+
+    await portrait.dispatchEvent('webglcontextlost');
+    await expect(page.locator('.member-action img[src$="david.svg"]')).toBeVisible();
+    await portrait.dispatchEvent('webglcontextrestored');
+    await checkCharacter(page, 'david');
+    const restored = await portrait.screenshot();
+    await page.clock.fastForward(600);
+    expect((await portrait.screenshot()).equals(restored)).toBe(true);
+});
+
 test('작은 화면의 멤버 패널은 동작 줄이기를 따르고 3D 연결을 독립적으로 복구한다', async ({
     page
 }) => {
@@ -344,6 +378,11 @@ test('작은 화면의 멤버 패널은 동작 줄이기를 따르고 3D 연결�
     await expect(page.locator('.pin[data-member="potato"]')).toHaveCount(1);
     await expect(page.locator('.game-board canvas')).toHaveAttribute('data-desks', /potato/);
     await expect(page.locator('.game-board canvas')).not.toHaveAttribute('data-revealing');
+    await page.clock.fastForward(1100);
+    await page.getByRole('button', { name: '카드 확인' }).click();
+    const confirmed = await portrait.screenshot();
+    await page.clock.fastForward(600);
+    expect((await portrait.screenshot()).equals(confirmed)).toBe(true);
 });
 
 test('걸음걸이가 다른 두 멤버가 13번 자리에 같은 시간에 도착한다', async ({ page }) => {

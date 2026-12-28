@@ -7,7 +7,7 @@ from math import cos, exp, pi, sin, sqrt
 import bpy
 from mathutils import Euler, Matrix, Vector
 
-# Knuckles are articulated on the waving hand only. The other hand stays relaxed.
+# Right hand in bind space. Mirror across X for two-handed reactions.
 KNUCKLES = {
     'Index': (Vector((-0.327, -0.111, 0.775)), -0.20),
     'Middle': (Vector((-0.322, -0.085, 0.775)), -0.06),
@@ -16,7 +16,14 @@ KNUCKLES = {
     'Thumb': (Vector((-0.314, -0.094, 0.818)), -0.54),
 }
 EYE = Vector((0, -0.229, 1.551))
+MOUTH = Vector((0, -0.227, 1.449))
 FORWARD = Vector((0, -1, 0))
+
+
+def fingers(side):
+    for name, (base, spread) in KNUCKLES.items():
+        key = name if side < 0 else name + '.L'
+        yield name, key, Vector((-side * base.x, base.y, base.z)), spread
 
 
 def clamp(x, low=0, high=1):
@@ -169,6 +176,7 @@ def walk(sample, duration, seat_id, joints, P, N):
 
 
 def animate(obj, joints, P, N, names):
+    from confirm import CONFIRM_SECONDS, confirm
     from desk import GESTURES, desk
     from gait import gait
     from greetings import GREET_SECONDS, greet
@@ -188,6 +196,11 @@ def animate(obj, joints, P, N, names):
         obj.animation_data.action = None
         previous = {}
         for i, pose in enumerate(frames):
+            # Non-reaction clips leave these joints at rest relative to their parents.
+            pose.setdefault('Smile', pose['Head'])
+            pose.setdefault('Brow', pose['Head'])
+            for finger in KNUCKLES:
+                pose.setdefault(finger + '.L', pose['Hand.L'])
             for bone in obj.pose.bones:
                 key = bone.name
                 bind = bone.bone.matrix_local
@@ -204,7 +217,7 @@ def animate(obj, joints, P, N, names):
                 bone.rotation_quaternion = rotation
                 bone.keyframe_insert(data_path='rotation_quaternion', frame=i, group=key)
                 bone.keyframe_insert(data_path='location', frame=i, group=key)
-                if key == 'Blink':
+                if key in ('Blink', 'Smile'):
                     bone.scale = scale
                     bone.keyframe_insert(data_path='scale', frame=i, group=key)
         action = obj.animation_data.action
@@ -222,9 +235,12 @@ def animate(obj, joints, P, N, names):
     def loop(seconds):
         return (i / fps for i in range(round(fps * seconds) + 1))
 
+    first = samples['routes'][0]
+    rest = walk(first['frames'][0], first['duration'], first['id'], joints, P, N)
     for name in names:
         bake('Gait_' + name, (gait(name, t, joints, P, N) for t in loop(1)))
         bake('Greet_' + name, (greet(name, t, joints, P, N) for t in loop(GREET_SECONDS)))
+        bake('Confirm_' + name, (confirm(name, t, joints, P, N, rest) for t in loop(CONFIRM_SECONDS)))
     for gesture, seconds in GESTURES.items():
         for suffix, seat in [('', 0), ('High', 12)]:
             bake(gesture + suffix, (desk(gesture, t, seat, joints, P, N) for t in loop(seconds)))

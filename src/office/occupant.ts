@@ -81,11 +81,12 @@ export async function parseCharacters(buffer: ArrayBuffer) {
             const member = scene.getObjectByName(name);
             if (!(member instanceof SkinnedMesh)) throw new Error(`Missing character: ${name}`);
             const wave = clip('Greet_' + name);
+            const confirmation = clip('Confirm_' + name);
             // Convert just once, before sharing these tracks between viewports.
             const gait = AnimationUtils.makeClipAdditive(clip('Gait_' + name));
             const hasKeyboard = deskProfiles[name].input.keyboard !== 'none';
             const routine = deskRoutine(name, hasKeyboard ? phrases : [reading, reading, reading]);
-            return [name, { member, wave, gait, routine }] as const;
+            return [name, { member, wave, confirmation, gait, routine }] as const;
         })
     );
     // Blender actions are keyed by physical seat ID, independent of its display number.
@@ -95,7 +96,7 @@ export async function parseCharacters(buffer: ArrayBuffer) {
         const root = group(parent);
         // Blender faces +Z after glTF conversion. The office routes face -Z.
         const rig = group(root, 0, 0, 0, Math.PI);
-        const { member, wave, gait, routine } = members.get(name)!;
+        const { member, wave, confirmation, gait, routine } = members.get(name)!;
         const mesh = member.clone();
         // Clone only this member's skeleton, so the greeting never moves a seated member.
         const source = mesh.skeleton;
@@ -259,6 +260,12 @@ export async function parseCharacters(buffer: ArrayBuffer) {
             sample(waving ? wave : walks[0]!, waving ? seconds % wave.duration : 0);
         }
 
-        return { root, mesh, pose, sit, duration, greet, atDesk, work };
+        function confirm(seconds: number) {
+            root.rotation.y = -0.22;
+            sample(confirmation, Math.max(0, seconds));
+            return seconds < confirmation.duration;
+        }
+
+        return { root, mesh, pose, sit, duration, greet, confirm, atDesk, work };
     };
 }

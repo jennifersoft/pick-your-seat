@@ -3,7 +3,7 @@ import { computed, onUnmounted, ref, useTemplateRef, watchPostEffect } from 'vue
 import { storeToRefs } from 'pinia';
 import { memberLabel, MemberStep, seatNumber } from './types';
 import { useSceneStore } from '@/stores/scene';
-import type { createPortrait } from '@/office/portrait';
+import type { createPortrait, PortraitMotion } from '@/office/portrait';
 
 const props = defineProps<{ disabled: boolean }>();
 const store = useSceneStore();
@@ -15,6 +15,12 @@ const {
     cardOrNull
 } = storeToRefs(store);
 const finding = computed(() => playerStep.value === MemberStep.Finding);
+// Keep the card-close time across resizes and WebGL renderer replacements.
+const motion = computed<PortraitMotion>(() => {
+    const waving = finding.value && !props.disabled;
+    const confirmed = playerStep.value === MemberStep.Found && !cardOrNull.value;
+    return { kind: waving ? 'wave' : confirmed ? 'confirm' : 'idle', start: performance.now() };
+});
 const canvas = useTemplateRef('canvas');
 const unavailable = ref(false);
 let portrait: ReturnType<typeof createPortrait> | undefined;
@@ -26,7 +32,7 @@ function release() {
 
 watchPostEffect(async (onCleanup) => {
     const name = player.value;
-    const wave = finding.value && !props.disabled;
+    const next = motion.value;
     if (unavailable.value) return;
     if (!portrait && name) {
         let cancelled = false;
@@ -44,7 +50,7 @@ watchPostEffect(async (onCleanup) => {
             return;
         }
     }
-    portrait?.show(name, wave);
+    portrait?.show(name, next);
 });
 
 function contextLost() {

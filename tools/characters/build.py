@@ -15,7 +15,7 @@ bpy.context.preferences.filepaths.save_version = 0
 scene = bpy.context.scene
 import clothes
 import sculpt as sc
-from motion import KNUCKLES, animate, smooth
+from motion import KNUCKLES, MOUTH, animate, fingers, smooth
 
 P = V((0, 0, 0.883))
 N = V((0, -0.008, 1.378))
@@ -43,6 +43,8 @@ bone('Pelvis', P, P + V((0, 0, 0.081)))
 bone('Chest', P, N, 'Pelvis')
 bone('Head', N, N + V((0, 0, 0.43)), 'Chest')
 bone('Blink', EI, EI + V((0, 0, 0.057)), 'Head')
+bone('Smile', MOUTH, MOUTH + V((0, 0, 0.029)), 'Head')
+bone('Brow', (0, -0.22, 1.628), (0, -0.22, 1.675), 'Head')
 joints = {}
 for s in [-1, 1]:
     u = '.L' if s == 1 else '.R'
@@ -59,8 +61,8 @@ for s in [-1, 1]:
     bone('Arm' + u, S, E, 'Chest')
     bone('Forearm' + u, E, W, 'Arm' + u)
     bone('Hand' + u, W, W + V((0, -0.01, -0.123)), 'Forearm' + u)
-for name, (base, _) in KNUCKLES.items():
-    bone(name, base, base + V((0, 0, -0.063)), 'Hand.R')
+    for _, key, base, _ in fingers(s):
+        bone(key, base, base + V((0, 0, -0.063)), 'Hand' + u)
 bpy.ops.object.mode_set(mode='OBJECT')
 
 
@@ -77,6 +79,10 @@ def bones(item, root):
     n = path[0]
     group = path[-1]
     if group.startswith(('03', '04')):
+        if n.startswith('Brow'):
+            return ['Brow']
+        if n.startswith('Half smile'):
+            return ['Smile']
         return ['Blink' if n.startswith(('Eye', 'Catchlight', 'Reflected light')) else 'Head']
     if 'Chinos' in group:
         u = '.' + group[0]
@@ -85,10 +91,9 @@ def bones(item, root):
         return ['Pelvis', 'Thigh' + u, 'Shin' + u]
     if 'Arm' in group:
         u = '.' + group[0]
-        if u == '.R' and n.startswith('Relaxed finger'):
-            return [list(KNUCKLES)[int(n.split()[2].split('.')[0]) - 1]]
-        if u == '.R' and n.startswith('Thumb'):
-            return ['Thumb']
+        if n.startswith(('Relaxed finger', 'Thumb')):
+            key = 'Thumb' if n.startswith('Thumb') else list(KNUCKLES)[int(n.split()[2].split('.')[0]) - 1]
+            return [key if u == '.R' else key + '.L']
         if any(k.startswith('Palm') for k in path):
             return ['Hand' + u]
         if n.startswith('Sleeve'):

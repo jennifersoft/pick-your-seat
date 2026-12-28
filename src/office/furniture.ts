@@ -97,7 +97,7 @@ export function workstations(kit: Kit, root: Group) {
         const { x, z, y, yaw, side } = deskPlacement(seat);
         const station = group(root, x, 0, z, yaw);
         contact(station, 0, 0, 2.55, 1.6);
-        add(station, surface, white, 0, y, 0);
+        add(station, surface, kit.deskTop, 0, y, 0);
         for (const offset of [-0.82, 0.82]) {
             box(station, black, offset, y * 0.48, 0, 0.066, y - 0.065, 0.108);
             box(station, black, offset, 0.041, 0, 0.095, 0.066, 0.73, 0.015);

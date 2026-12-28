@@ -21,13 +21,17 @@ import { createKit, disposeModel, group } from './model';
 import { createRoom } from './room';
 import { createDeskSetup, createFloorSetup } from './deskItems';
 import { deskPlacement } from './furniture';
-import type { Cast, Occupant } from './occupant';
+import { loadCharacters, type Occupant } from './occupant';
+import { loadLighting } from './lighting';
 import { createWalk } from './walk';
 import { planWelcome, reactionAt } from './welcome';
 import type { MemberName } from '@/components/types';
 import { room, routeTo, seats, type Seat } from './layout';
 
-export { loadCharacters } from './occupant';
+export async function loadOffice() {
+    const [createOccupant, lighting] = await Promise.all([loadCharacters(), loadLighting()]);
+    return { createOccupant, lighting };
+}
 
 const revealMs = 440;
 
@@ -51,7 +55,7 @@ export type View = 'overview' | 'plan' | keyof typeof viewpoints;
 export function createViewer(
     canvas: HTMLCanvasElement,
     pins: HTMLElement[],
-    createOccupant: Cast,
+    { createOccupant, lighting }: Awaited<ReturnType<typeof loadOffice>>,
     game?: { seats: readonly (MemberName | null)[] }
 ) {
     const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -60,10 +64,10 @@ export function createViewer(
     renderer.shadowMap.autoUpdate = false;
 
     const scene = new Scene();
-    const kit = createKit();
+    const kit = createKit(lighting);
     const model = createRoom(scene, kit);
-    const sun = new DirectionalLight(0xfff4de, 1.57);
-    sun.position.set(-5, 11, -4);
+    const sun = new DirectionalLight(0xffeed9);
+    sun.position.set(-7, 9, -3.3);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, {
@@ -77,10 +81,11 @@ export function createViewer(
     sun.shadow.camera.updateProjectionMatrix();
     sun.shadow.normalBias = 0.014;
     sun.shadow.bias = -0.00015;
-    sun.shadow.radius = 3.25;
-    const fill = new DirectionalLight(0xeff5ff, 0.74);
+    sun.shadow.radius = 4.4;
+    sun.shadow.intensity = 0.68;
+    const fill = new DirectionalLight(0xe5f1ff);
     fill.position.set(6, 4, 4);
-    scene.add(sun, fill, new HemisphereLight(0xf9fbff, 0xfff3e6, 1.9));
+    scene.add(sun, fill, new HemisphereLight(0xe9f2ff, 0xffe5d0, 1.84));
 
     const marker = new Mesh(
         new RingGeometry(0.34, 0.414, 48),
@@ -336,8 +341,8 @@ export function createViewer(
         // Recompute static shadows when the dividers change height.
         if (model.roof.visible !== inside) renderer.shadowMap.needsUpdate = true;
         model.roof.visible = inside;
-        sun.intensity = inside ? 0.82 : 1.48;
-        fill.intensity = inside ? 0.86 : 0.74;
+        sun.intensity = inside ? 0.82 : 1.7;
+        fill.intensity = inside ? 0.86 : 0.78;
         model.walls.scale.y = inside ? 1 : 0.55;
         orbit.enabled = !inside;
         orbit.enableRotate = next === 'overview';
@@ -547,6 +552,7 @@ export function createViewer(
             canvas.removeEventListener('lostpointercapture', up);
             canvas.removeEventListener('wheel', wheel);
             disposeModel(scene);
+            lighting?.dispose();
             sun.shadow.dispose();
             renderer.dispose();
         }

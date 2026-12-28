@@ -99,9 +99,18 @@ export function plant(kit: Kit, parent: Group, x: number, z: number, rear = fals
     }
 }
 
-export function coatStand(kit: Kit, p: Group, x: number, z: number, metal = false) {
+export function coatStand(
+    kit: Kit,
+    p: Group,
+    x: number,
+    z: number,
+    style: 'wood' | 'metal' | 'entrance' = 'wood'
+) {
     const { box, rod, ring, contact, oval } = kit;
-    const rack = group(p, x, 0, z, x > 0 ? Math.PI : 0);
+    const metal = style !== 'wood';
+    const atEntrance = style === 'entrance';
+    // Keep the jacket parallel to the entrance wall, clear of the approach to seat 1.
+    const rack = group(p, x, 0, z, atEntrance ? 1.25 : x > 0 ? Math.PI : 0);
     contact(rack, 0, 0, 0.81, 0.82);
     if (metal) {
         ring(rack, white, 0, 0.026, 0, 0.205).rotation.x = Math.PI / 2;
@@ -118,10 +127,9 @@ export function coatStand(kit: Kit, p: Group, x: number, z: number, metal = fals
         if (metal) rod(hook, white, new Vector3(), new Vector3(0.134, 0.093, 0), 0.012);
         else box(hook, kit.beam, 0.083, 0.073, 0, 0.224, 0.027, 0.029).rotation.z = 0.69;
     }
-    const gray = metal && x > 3;
     const coat = group(rack, 0.116, 1.49, 0.046, 0.26);
-    const jacket = gray ? 0x949599 : 0x222329;
-    const trim = gray ? 0x64676c : 0x18191e;
+    const jacket = atEntrance ? 0x949599 : 0x222329;
+    const trim = atEntrance ? 0x64676c : 0x18191e;
     oval(coat, trim, 0, -0.28, 0, 0.099, 0.397, 0.245);
     for (let j = 0; j < 7; j++) {
         const scale = [0.76, 0.96, 1, 1.01, 1.05, 1.1, 1.105][j]!;

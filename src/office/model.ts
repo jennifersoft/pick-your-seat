@@ -1,6 +1,5 @@
 import {
     BoxGeometry,
-    DoubleSide,
     BufferGeometry,
     CylinderGeometry,
     TorusGeometry,
@@ -20,6 +19,7 @@ import {
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { oak, softShadow, windowView, desktop, beamGrain, plaster } from './surfaces';
+import type { Lighting } from './lighting';
 
 type Finish = Material | number;
 export const white = 0xfaf9f5,
@@ -37,13 +37,20 @@ export function group(parent: Object3D, x = 0, y = 0, z = 0, rotation = 0) {
     return part;
 }
 
-export function createKit() {
+export function createKit(lighting?: Lighting) {
     const shapes = createShapeKit();
-    const oakTop = new MeshStandardMaterial({ map: oak(5), color: 0xf6cd8d });
+    const oakTop = new MeshStandardMaterial({
+        map: lighting?.oak ?? oak(5),
+        color: 0xfff7ef,
+        roughness: 0.42
+    });
+    const deskTop = new MeshStandardMaterial({ color: 0xf5f6fa, roughness: 0.57 });
+    lighting?.apply(oakTop, 'desks');
+    lighting?.apply(deskTop, 'desks');
     const monitorDisplay = new MeshBasicMaterial({ map: desktop() });
     const lightDisplay = new MeshBasicMaterial({ map: desktop(true) });
-    const post = new MeshStandardMaterial({ map: beamGrain(false) });
-    const beam = new MeshStandardMaterial({ map: beamGrain(true) });
+    const post = new MeshStandardMaterial({ map: beamGrain(false), color: 0xf1eded });
+    const beam = new MeshStandardMaterial({ map: beamGrain(true), color: 0xf1eded });
     const plasterFinish = new MeshStandardMaterial({ map: plaster() });
     const panelShape = new BoxGeometry();
     // Keep the horizontal cut faces white in plan view.
@@ -58,13 +65,26 @@ export function createKit() {
         transparent: true,
         depthWrite: false
     });
-    function wall(p: Object3D, x: number, y: number, z: number, w: number, h: number, d: number) {
-        const part = shapes.add(p, panelShape, plasterFinish, x, y, z);
+    function wall(
+        p: Object3D,
+        x: number,
+        y: number,
+        z: number,
+        w: number,
+        h: number,
+        d: number,
+        end?: 'front' | 'rear'
+    ) {
+        const finish = end && lighting ? plasterFinish.clone() : plasterFinish;
+        if (end) lighting?.apply(finish, end);
+        const part = shapes.add(p, panelShape, finish, x, y, z);
         part.scale.set(w, h, d);
         return part;
     }
     return {
         ...shapes,
+        lighting,
+        deskTop,
         wall,
         beam,
         post,
@@ -197,31 +217,30 @@ function createShapeKit() {
         panel(p, shadow, x, y, z, w, d).rotation.x = -Math.PI / 2;
     }
     // Batch repeated parts of each independently visible section into shared draw calls.
-    function bake(section: Group, cast = true) {
+    function bake(section: Group, cast = true, contactOpacity = 1) {
         section.updateWorldMatrix(true, true);
         const inverse = section.matrixWorld.clone().invert();
         const batches = new Map<
             string,
             Mesh<BufferGeometry, MeshStandardMaterial | MeshBasicMaterial>[]
         >();
+        // Only plain colour swatches share the solid shader. Keep custom finishes intact.
+        const swatches = new Set(colors.values());
         section.traverse((obj) => {
             if (!(obj instanceof Mesh)) return;
             const key =
-                obj.geometry.id +
-                '-' +
-                (obj.material.map ||
-                obj.material.transparent ||
-                obj.material.side === DoubleSide ||
-                obj.material.isMeshBasicMaterial
-                    ? obj.material.id
-                    : 'solid');
+                obj.geometry.id + '-' + (swatches.has(obj.material) ? 'solid' : obj.material.id);
             if (!batches.has(key)) batches.set(key, []);
             batches.get(key)!.push(obj);
         });
         section.clear();
         for (const [key, items] of batches) {
             const first = items[0]!;
-            const mat = key.endsWith('-solid') ? solid : first.material;
+            let mat = key.endsWith('-solid') ? solid : first.material;
+            if (mat === shadow && contactOpacity !== 1) {
+                mat = shadow.clone();
+                mat.opacity = contactOpacity;
+            }
             const mesh = new InstancedMesh(first.geometry, mat, items.length);
             items.forEach((item, i) => {
                 mesh.setMatrixAt(i, item.matrixWorld.premultiply(inverse));

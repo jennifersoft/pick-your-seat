@@ -5,6 +5,8 @@ import {
     desk,
     dividerX,
     endZ,
+    entranceGlass,
+    entranceRack,
     fixedWalls,
     partitions,
     room,
@@ -29,7 +31,8 @@ it.each(seats)('좌석 ID $id 경로가 문에서 출발해 가구와 칸막이�
         [-table.width / 2, table.width / 2, table.start, table.end],
         [-1.13, 1.13, 3.93, 4.51] // copier cabinet
     ];
-    for (const [x, z, w, d] of fixedWalls)
+    const rackBase = [entranceRack.x, entranceRack.z, 0.44, 0.44] as const;
+    for (const [x, z, w, d] of [...fixedWalls, entranceGlass, rackBase])
         obstacles.push([x - w / 2, x + w / 2, z - d / 2, z + d / 2]);
     for (const z of crossDividers) {
         obstacles.push(
@@ -37,8 +40,9 @@ it.each(seats)('좌석 ID $id 경로가 문에서 출발해 가구와 칸막이�
             [dividerX, sideX, z - 0.03, z + 0.03]
         );
     }
-    for (const [a, b] of partitions) {
-        for (const x of [-dividerX, dividerX]) obstacles.push([x - 0.05, x + 0.05, a, b]);
+    for (const side of [-1, 1]) {
+        const x = side * dividerX;
+        for (const [a, b] of partitions(side)) obstacles.push([x - 0.05, x + 0.05, a, b]);
     }
     for (const {
         desk: [x, z]

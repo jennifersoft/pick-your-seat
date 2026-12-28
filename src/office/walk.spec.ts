@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { desk, dividerX, partitions, routeTo, seats } from './layout';
+import { desk, dividerX, entranceGlass, partitions, routeTo, seats } from './layout';
 import { createWalk } from './walk';
 
 it.each(seats)('좌석 ID $id 입장부터 착석까지 연속적으로 움직인다', (seat) => {
@@ -39,23 +39,35 @@ it.each(seats)('좌석 ID $id 입장부터 착석까지 연속적으로 움직�
     expect(sample(duration + 1000)).toEqual(end);
 });
 
-it('왼쪽 맨 위 좌석의 좁은 출입구에서 책상과 칸막이 모서리를 비켜 간다', () => {
+it('13번 자리 입구에서 유리와 맞은편 칸막이 사이를 지나 책상 모서리를 비켜 간다', () => {
     const seat = seats[0]!;
     const { sample, duration } = createWalk(seat);
     const [x, z] = seat.desk;
-    let clearance = Infinity;
+    const [start, end] = partitions(-1)[0];
+    const [glassX, glassZ, width, depth] = entranceGlass;
+    let clearance = Infinity,
+        glassClearance = Infinity,
+        wallClearance = Infinity;
     for (let ms = 0; ms < duration; ms += 5) {
         const { position, step } = sample(ms);
         if (step > 0) break;
         const wallGap = Math.hypot(
             Math.max(0, Math.abs(position.x + dividerX) - 0.05),
-            Math.max(0, partitions[0][0] - position.z, position.z - partitions[0][1])
+            Math.max(0, start - position.z, position.z - end)
+        );
+        const glassGap = Math.hypot(
+            Math.max(0, Math.abs(position.x - glassX) - width / 2),
+            Math.max(0, Math.abs(position.z - glassZ) - depth / 2)
         );
         const deskGap = Math.hypot(
             Math.max(0, Math.abs(position.x - x) - desk.width / 2),
             Math.max(0, Math.abs(position.z - z) - desk.depth / 2)
         );
-        clearance = Math.min(clearance, wallGap, deskGap);
+        clearance = Math.min(clearance, deskGap);
+        wallClearance = Math.min(wallClearance, wallGap);
+        glassClearance = Math.min(glassClearance, glassGap);
     }
     expect(clearance).toBeGreaterThan(0.2);
+    expect(wallClearance).toBeGreaterThan(0.3);
+    expect(glassClearance).toBeGreaterThan(0.48);
 });

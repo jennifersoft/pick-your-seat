@@ -1,8 +1,18 @@
 import { rearDetails } from './rear';
 import { CylinderGeometry, Group, MeshBasicMaterial, MeshStandardMaterial, Scene } from 'three';
 import { group, white, frame, steel, black, timber, type Kit } from './model';
-import { crossDividers, dividerX, endZ, fixedWalls, partitions, room, sideX } from './layout';
-import { blind, ceilingLight, floorboards, painted } from './surfaces';
+import {
+    crossDividers,
+    dividerX,
+    endZ,
+    entranceGlass,
+    entranceRack,
+    fixedWalls,
+    partitions,
+    room,
+    sideX
+} from './layout';
+import { blind, ceilingLight, floorboards, oak, painted } from './surfaces';
 import { coatStand, plant, visitorChair } from './fixtures';
 import { meetingArea, workstations } from './furniture';
 
@@ -26,8 +36,10 @@ function endWall(kit: Kit, p: Group, rear: boolean) {
     const { box, cylinder } = kit;
     const x = rear ? 0.12 : entranceX;
     const doorW = rear ? 1.23 : 1.08;
-    kit.wall(p, 0, height / 2, -0.068, width, height, 0.136);
-    box(p, kit.beam, 0, height - 0.15, 0.013, width, 0.294, 0.18);
+    kit.wall(p, 0, height / 2, -0.068, width, height, 0.136, rear ? 'rear' : 'front');
+    // Mount the beam on the inner face (z = 0) so its ends never overlap the plaster.
+    const beamDepth = 0.103;
+    box(p, kit.beam, 0, height - 0.15, beamDepth / 2, width, 0.294, beamDepth);
     box(p, timber, x, 1.12, 0.04, doorW + 0.13, 2.24, 0.086);
     box(p, rear ? white : 0x423a35, x, 1.095, 0.089, doorW, 2.19, 0.068, 0.012);
     exitSign(kit, p, x);
@@ -154,16 +166,20 @@ function windowWall(kit: Kit, wall: Group, blinds: boolean) {
         for (const dx of [-0.03, 0.03])
             cylinder(bay, 0xbab8af, dx, 0.357, 0.023, 0.021, 0.007).rotation.x = Math.PI / 2;
     }
+    const beamY = height - 0.145;
+    const beamHeight = 0.294;
+    // Stop the posts at the beam so their tops cannot z-fight with the white wall cap.
+    const postHeight = beamY - beamHeight / 2;
     for (let i = -2; i <= 2; i++) {
         const x = (i * depth) / 4;
-        box(wall, kit.post, x, height / 2, 0.025, 0.223, height, 0.201);
+        box(wall, kit.post, x, postHeight / 2, 0.025, 0.223, postHeight, 0.201);
         for (const dx of [-0.067, 0.067])
             for (const y of [2.36, 2.46]) {
                 cylinder(wall, steel, x + dx, y, 0.135, 0.018, 0.018).rotation.x = Math.PI / 2;
                 cylinder(wall, frame, x + dx, y, 0.15, 0.009, 0.018).rotation.x = Math.PI / 2;
             }
     }
-    box(wall, kit.beam, 0, height - 0.145, 0.06, depth + 0.16, 0.294, 0.196);
+    box(wall, kit.beam, 0, beamY, 0.06, depth + 0.16, beamHeight, 0.196);
 }
 
 function ceiling(kit: Kit, p: Group) {
@@ -244,7 +260,7 @@ function dividers(kit: Kit, p: Group) {
             box(p, white, x + side * 1.136, 0.62, z, 2.25, 1.24, 0.055);
             box(p, glass, x + side * 1.136, 1.39, z, 2.25, 0.305, 0.025, 0.012);
         }
-        for (const [i, [a, b]] of partitions.entries()) {
+        for (const [i, [a, b]] of partitions(side).entries()) {
             const z = (a + b) / 2;
             const section = group(p, x, 0, z, (-side * Math.PI) / 2);
             const span = b - a;
@@ -299,14 +315,35 @@ function dividers(kit: Kit, p: Group) {
         }
     }
     for (const [x, z, w, d] of fixedWalls) kit.wall(p, x, 1.04, z, w, 2.08, d);
-    box(p, glass, -dividerX + 0.27, 1.025, -5.535, 0.54, 2.05, 0.019);
+    const [x, z, thickness, span] = entranceGlass;
+    const frosted = glass.clone();
+    // Diffuse window light above the desk and a warmer reflection near the floor.
+    frosted.map = painted(8, 128, (ctx) => {
+        const light = ctx.createLinearGradient(0, 0, 0, 128);
+        light.addColorStop(0, '#dbe7f0');
+        light.addColorStop(0.32, '#f2fcff');
+        light.addColorStop(0.72, '#b4acaa');
+        light.addColorStop(1, '#d4d6e0');
+        ctx.fillStyle = light;
+        ctx.fillRect(0, 0, 8, 128);
+    });
+    frosted.opacity = 0.82;
+    box(p, frosted, x, 1.045, z, thickness, 2.07, span, 0.009);
+    box(p, steel, x, 0.006, z, 0.024, 0.012, span);
+    for (const y of [0.36, 1.93]) {
+        box(p, steel, x, y, z - span / 2 + 0.008, 0.038, 0.04, 0.036, 0.004);
+    }
 }
 
 export function createRoom(scene: Scene, kit: Kit) {
     const shell = group(scene);
     const { box, panel, bake } = kit;
     box(shell, 0xd4bc9b, 0, -0.143, 0, width + 0.21, 0.28, depth + 0.21, 0.048);
-    const floor = new MeshStandardMaterial({ map: floorboards(), roughness: 0.55 });
+    const floor = new MeshStandardMaterial({
+        map: kit.lighting ? oak(62) : floorboards(),
+        roughness: 0.61
+    });
+    kit.lighting?.apply(floor, 'floor');
     panel(shell, floor, 0, 0, 0, width, depth).rotation.x = -Math.PI / 2;
     for (const x of [-sideX, sideX]) {
         box(shell, white, x, 0.105, 0, 0.11, 0.21, depth);
@@ -332,11 +369,11 @@ export function createRoom(scene: Scene, kit: Kit) {
     workstations(kit, floorObjects);
     meetingArea(kit, floorObjects);
     rearDetails(kit, floorObjects);
-    plant(kit, floorObjects, -2.567, -5.913);
+    plant(kit, floorObjects, -2.615, -6.12);
     coatStand(kit, floorObjects, -2.63, -4.14);
     coatStand(kit, floorObjects, -1.46, 0.81);
-    coatStand(kit, floorObjects, 1.437, 1.611, true);
-    coatStand(kit, floorObjects, 3.51, -6.064, true);
+    coatStand(kit, floorObjects, 1.437, 1.611, 'metal');
+    coatStand(kit, floorObjects, entranceRack.x, entranceRack.z, 'entrance');
     const purifier = group(floorObjects, 1.47, 0, 0.095);
     const grille = new MeshStandardMaterial({
         map: painted(1024, 448, (ctx) => {
@@ -361,6 +398,7 @@ export function createRoom(scene: Scene, kit: Kit) {
         kit.ring(purifier, 0x46484b, 0, 0.797, 0, 0.044 + 0.029 * i).rotation.x = Math.PI / 2;
     kit.cylinder(purifier, 0x222528, 0, 0.803, 0, 0.104, 0.022);
     visitorChair(kit, floorObjects);
-    bake(floorObjects);
-    return { front, rear, left, right, roof, walls };
+    // The floor pass already contains static contact shadows. Keep live ones at full opacity.
+    bake(floorObjects, true, kit.lighting ? 0.21 : 1);
+    return { front, rear, left, right, roof, walls, floorObjects };
 }

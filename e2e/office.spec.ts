@@ -2,16 +2,25 @@ import { test, expect } from '@playwright/test';
 
 test('사무실 시점, 13개 좌석, 창가·뒤편·중앙 이동과 게임 복귀', async ({ page }) => {
     const errors: string[] = [];
+    const textures = new Set<string>();
     page.on('pageerror', (err) => errors.push(err.message));
+    page.on('console', (message) => {
+        if (/WebGLProgram|Shader Error|조명 파일을 불러오지 못해/.test(message.text()))
+            errors.push(message.text());
+    });
     page.on('response', (response) => {
         if (response.status() >= 400) errors.push(response.url());
+        const name = response.url().match(/\/(floor|desks|front|rear|oak)-[^/]+\.jpg$/)?.[1];
+        if (name && response.ok()) textures.add(name);
     });
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     await page.clock.install();
     await page.goto('./');
+    expect(textures.size).toBe(0);
     await page.getByRole('link', { name: '3D 사무실 둘러보기' }).click();
     await expect(page).toHaveURL(/#office$/);
     await expect(button('자리 번호')).toBeVisible();
+    expect([...textures].sort()).toEqual(['desks', 'floor', 'front', 'oak', 'rear']);
     await expect(page.getByRole('alert')).toHaveCount(0);
     for (const name of ['입구', '창가', '중앙석', '뒤편', '수납장', '복도', '평면', '전체']) {
         await button(name).click();
@@ -22,7 +31,7 @@ test('사무실 시점, 13개 좌석, 창가·뒤편·중앙 이동과 게임 �
     const canvas = page.locator('.tour canvas');
     // A slow WebGL renderer must not advance the walk while screenshots are captured.
     await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000));
-    for (const n of ['03', '08', '13', '07']) {
+    for (const n of ['01', '03', '08', '13', '07']) {
         const seat = button(n + '번 자리');
         await expect(seat).toHaveText(n);
         await seat.click();
@@ -60,4 +69,19 @@ test('사무실 시점, 13개 좌석, 창가·뒤편·중앙 이동과 게임 �
     await expect(page.locator('[data-seat]')).toHaveCount(13);
     await expect(page.locator('.member-item:enabled')).toHaveCount(13);
     expect(errors).toEqual([]);
+});
+
+test('모바일에서 조명 파일 하나가 누락돼도 기본 재질로 자리를 뽑을 수 있다', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.route('**/floor-*.jpg', (route) => route.abort());
+    const fallback = page.waitForEvent('console', (message) =>
+        message.text().includes('기본 재질')
+    );
+    await page.goto('./');
+    await page.getByRole('button', { name: '시작하기', exact: true }).click();
+    await fallback;
+    await page.locator('.member-item:enabled').first().click();
+    await expect(page.getByRole('button', { name: '카드 확인' })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('alert')).toHaveCount(0);
 });

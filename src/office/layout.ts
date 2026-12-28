@@ -4,14 +4,27 @@ export const sideX = room.width / 2;
 export const endZ = room.depth / 2;
 export const dividerX = sideX - 2.32;
 export const table = { start: -4.14, end: -0.22, width: 1.18 };
-export const partitions = [
-    [-4.93, -3.28],
-    [-1.03, 1.03],
-    [3.28, 5.15]
-] as const;
+export function partitions(side: number) {
+    return [
+        [side < 0 ? -4.85 : -4.93, -3.28],
+        [-1.03, 1.03],
+        [3.28, 5.15]
+    ] as const;
+}
+export const entranceRack = { x: dividerX, z: -endZ + 0.32 };
+
 // [centre X, centre Z, width, depth] for the fixed screens at the door and central desk.
+// The frosted pane continues the short solid panel into the opening of seat 13.
+const panelDepth = 0.4;
+const glassDepth = 0.28;
+export const entranceGlass = [
+    -dividerX,
+    -endZ + panelDepth + glassDepth / 2,
+    0.018,
+    glassDepth
+] as const;
 export const fixedWalls = [
-    [-dividerX, -5.95, 0.084, 0.82],
+    [-dividerX, -endZ + panelDepth / 2, 0.084, panelDepth],
     [0, 0.535, 2.31, 0.09],
     [1.11, 2.24, 0.09, 3.38],
     [-1.11, 1.085, 0.09, 1.14],

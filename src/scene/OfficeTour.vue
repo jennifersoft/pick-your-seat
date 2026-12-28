@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
 import { seatNumber } from '@/components/types';
 import { useSceneStore } from '@/stores/scene';
 import { seats, type Seat } from '@/office/layout';
-import { createViewer, loadCharacters, type View } from '@/office/viewer';
+import { createViewer, loadOffice, type View } from '@/office/viewer';
 
 const views = [
     ['overview', '전체'],
@@ -56,12 +56,12 @@ function toggleNumbers() {
 }
 onMounted(async () => {
     try {
-        const cast = await loadCharacters();
+        const office = await loadOffice();
         if (!canvas.value) return;
         viewer = createViewer(
             canvas.value,
             Array.from(pins.value!.querySelectorAll('button')),
-            cast
+            office
         );
         ready.value = true;
     } catch (cause) {

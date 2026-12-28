@@ -19,13 +19,13 @@ let viewer: ReturnType<typeof createViewer> | undefined;
 
 onMounted(async () => {
     try {
-        const { createViewer, loadCharacters } = await import('@/office/viewer');
-        const cast = await loadCharacters();
+        const { createViewer, loadOffice } = await import('@/office/viewer');
+        const office = await loadOffice();
         if (!canvas.value) return;
         viewer = createViewer(
             canvas.value,
             Array.from(pins.value!.querySelectorAll('[data-seat]')),
-            cast,
+            office,
             { seats: seats.value }
         );
         if (finished.value) viewer.finishGame();

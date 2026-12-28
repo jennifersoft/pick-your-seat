@@ -116,7 +116,7 @@ export function floorboards() {
     for (const sign of [-1, 1]) {
         shade((sign * width) / 2, 0, 0, depth);
         shade(0, (sign * depth) / 2, width, 0);
-        for (const [a, b] of partitions) shade(sign * dividerX, (a + b) / 2, 0, b - a);
+        for (const [a, b] of partitions(sign)) shade(sign * dividerX, (a + b) / 2, 0, b - a);
     }
     for (const [x, z, w, d] of fixedWalls) shade(x, z, w > d ? w : 0, d > w ? d : 0);
     for (const seat of seats) pool(seat.desk[0], seat.desk[1], 1.48, 0.91, '#37281788');

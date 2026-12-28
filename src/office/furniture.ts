@@ -1,8 +1,15 @@
-import { ExtrudeGeometry, MeshBasicMaterial, Shape, type Group } from 'three';
-import { desk, seats, table } from './layout';
+import {
+    CylinderGeometry,
+    DoubleSide,
+    ExtrudeGeometry,
+    MeshBasicMaterial,
+    MeshStandardMaterial,
+    Shape,
+    type Group
+} from 'three';
+import { desk, seats, table, type Seat } from './layout';
 import { group, white, frame, black, steel, type Kit } from './model';
 import { painted } from './surfaces';
-import { deskItems } from './deskItems';
 
 const tau = Math.PI * 2;
 
@@ -73,45 +80,22 @@ function curvedTop() {
     }).rotateX(Math.PI / 2);
 }
 
-function monitor(
-    kit: Kit,
-    p: Group,
-    x: number,
-    y: number,
-    z: number,
-    yaw: number,
-    display: 'off' | 'dark' | 'light'
-) {
-    const { box, cylinder } = kit;
-    const base = group(p, x, y, z, yaw);
-    box(base, steel, 0, 0.014, 0, 0.28, 0.022, 0.19, 0.008);
-    cylinder(base, black, 0, 0.16, -0.015, 0.025, 0.31);
-    box(base, black, 0, 0.335, 0, 0.61, 0.366, 0.043, 0.015);
-    box(base, 0x222b36, 0, 0.344, 0.023, 0.585, 0.325, 0.005);
-    if (display !== 'off')
-        kit.panel(
-            base,
-            display === 'light' ? kit.lightDisplay : kit.monitorDisplay,
-            0,
-            0.344,
-            0.027,
-            0.579,
-            0.321
-        );
-    box(base, frame, 0, 0.161, 0.023, 0.037, 0.004, 0.002);
+// The fixed furniture and the separately animated desktop share a local frame.
+// Positive Z points at the chair, including at the taller printer-side desk.
+export function deskPlacement({ id, desk: [x, z], facing }: Seat) {
+    const side = (x < 0 ? -1 : 1) * -facing;
+    return { x, z, y: id === 12 ? 0.79 : 0.745, yaw: facing < 0 ? 0 : Math.PI, side };
 }
 
 export function workstations(kit: Kit, root: Group) {
-    const { box, oval, contact, add } = kit;
+    const { box, contact, add } = kit;
     const surface = curvedTop();
-    for (const {
-        id,
-        desk: [x, z],
-        facing
-    } of seats) {
-        const station = group(root, x, 0, z, facing < 0 ? 0 : Math.PI);
-        const y = id === 12 ? 0.79 : 0.745;
-        const side = (x < 0 ? -1 : 1) * -facing;
+    const bin = new CylinderGeometry(0.128, 0.082, 0.273, 24, 1, true);
+    const enamel = new MeshStandardMaterial({ color: 0xf2f1e9, side: DoubleSide });
+    for (const seat of seats) {
+        const { id } = seat;
+        const { x, z, y, yaw, side } = deskPlacement(seat);
+        const station = group(root, x, 0, z, yaw);
         contact(station, 0, 0, 2.55, 1.6);
         add(station, surface, white, 0, y, 0);
         for (const offset of [-0.82, 0.82]) {
@@ -124,71 +108,17 @@ export function workstations(kit: Kit, root: Group) {
             box(cabinet, 0xe5d7c4, 0, 0.124 + 0.19 * j, 0.247, 0.347, 0.182, 0.018);
             box(cabinet, steel, 0, 0.19 + 0.19 * j, 0.26, 0.135, 0.013, 0.016);
         }
-        const display = id === 8 || id === 10 || id === 0 ? 'light' : id === 12 ? 'dark' : 'off';
-        const single = id === 2 || id === 5 || id === 7;
-        if (id === 2) box(station, 0xe5a139, 0, y + 0.058, -0.18, 0.599, 0.115, 0.305, 0.017);
-        const monitors = single ? [0] : [-0.307, 0.307];
-        for (const m of monitors) {
-            monitor(kit, station, m, y + (id === 2 ? 0.118 : 0), -0.188, -m * 0.7, display);
-        }
-        contact(station, 0, -0.194, 1.62, 0.56, y + 0.011);
-        box(
-            station,
-            id % 3 === 1 ? 0x37404a : 0xbcc3c7,
-            0.02,
-            y + 0.014,
-            0.134,
-            0.76,
-            0.009,
-            0.213,
-            0.004
-        );
-        box(
-            station,
-            id % 3 === 1 ? black : white,
-            -0.066,
-            y + 0.033,
-            0.139,
-            0.393,
-            0.023,
-            0.127,
-            0.01
-        );
-        for (let row = 0; row < 5; row++)
-            for (let key = 0; key < 17; key++) {
-                const space = row === 4 && key >= 4 && key <= 9;
-                if (space && key !== 4) continue;
-                box(
-                    station,
-                    id % 3 === 1 ? 0x4b4e52 : 0xdddfe0,
-                    -0.066 + (key - 8 + (space ? 2.5 : 0)) * 0.022,
-                    y + 0.048,
-                    0.095 + row * 0.022,
-                    space ? 0.128 : 0.019,
-                    0.006,
-                    0.019
-                );
-            }
-        oval(station, white, 0.25, y + 0.04, 0.14, 0.034, 0.023, 0.058);
-        deskItems(kit, station, id, y, side);
+        // Tuck the bin under the opposite edge, clear of the route to the chair.
+        const waste = group(station, -side * 0.625, 0, 0.265);
+        contact(waste, 0, 0, 0.4, 0.4);
+        add(waste, bin, enamel, 0, 0.144, 0);
+        kit.cylinder(waste, 0xcfcac0, 0, 0.025, 0, 0.086, 0.019);
+        kit.ring(waste, white, 0, 0.28, 0, 0.128).rotation.x = Math.PI / 2;
         chair(
             kit,
             group(station, 0, 0, desk.seatOffset),
             [0xcac4b9, 0xb3b8ba, 0xddd9cb, 0xaaa9a7][id % 4]!
         );
-        if (id === 5 || id === 1) {
-            box(
-                station,
-                id === 5 ? 0x47454a : 0xe3e1d9,
-                0,
-                0.9,
-                desk.seatOffset + 0.272,
-                0.45,
-                0.38,
-                0.117,
-                0.057
-            );
-        }
     }
 }
 

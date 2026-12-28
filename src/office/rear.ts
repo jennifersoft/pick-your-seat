@@ -1,6 +1,5 @@
 import type { Group } from 'three';
 import { group, white, frame, steel, black, type Kit } from './model';
-import { dividerX } from './layout';
 import { plant } from './fixtures';
 function bottle(kit: Kit, root: Group, x: number, y: number, z: number, inverted = false) {
     const { cylinder, oval } = kit;
@@ -95,42 +94,6 @@ function storageCorner(kit: Kit, root: Group) {
             0.068
         );
     }
-
-    const pet = group(root, 3.43, 0, 6.123);
-    contact(pet, 0, 0, 1.5, 0.78);
-    box(pet, 0x817e7a, 0, 0.076, 0, 0.666, 0.131, 0.413, 0.057);
-    for (const side of [-1, 1]) {
-        box(pet, 0x9a978f, side * 0.299, 0.155, 0, 0.122, 0.155, 0.42, 0.059);
-        box(pet, 0x88847d, 0, 0.136, side * 0.169, 0.596, 0.106, 0.096, 0.046);
-    }
-    box(pet, 0x565969, 0.051, 0.174, 0.008, 0.365, 0.088, 0.295, 0.042).rotation.y = -0.176;
-    const bowls = group(root, 4.721, 0, 6.153);
-    box(bowls, black, 0, 0.068, 0, 0.529, 0.054, 0.233, 0.026);
-    for (const x of [-0.134, 0.134]) {
-        cylinder(bowls, black, x, 0.057, 0, 0.109, 0.114);
-        cylinder(bowls, 0x64b4c0, x, 0.116, 0, 0.092, 0.006);
-        kit.ring(bowls, 0x97d7d8, x, 0.124, 0, 0.089).rotation.x = Math.PI / 2;
-    }
-    // Open gate and folded screen parallel to the aisle, outside the walking path.
-    const folded = group(root, 2.737, 0, 4.616, Math.PI / 2);
-    for (const side of [-1, 1]) {
-        box(folded, frame, side * 0.43, 0.038, 0, 0.052, 0.062, 0.228);
-        box(folded, white, side * 0.43, 0.391, 0, 0.035, 0.734, 0.034);
-        box(folded, white, 0, 0.392 + side * 0.332, 0, 0.91, 0.046, 0.044);
-    }
-    for (let j = 0; j < 11; j++)
-        box(folded, frame, -0.38 + 0.076 * j, 0.39, 0, 0.018, 0.678, 0.018);
-    for (let i = 0; i < 10; i++)
-        box(
-            folded,
-            [0xc4aa9d, 0xebdfc3, 0x9f9772, 0xe0d2bd][i % 4]!,
-            0,
-            0.735 - i * 0.02,
-            0.035,
-            0.707,
-            0.026,
-            0.086
-        );
 }
 
 export function rearDetails(kit: Kit, root: Group) {
@@ -189,8 +152,4 @@ export function rearDetails(kit: Kit, root: Group) {
     for (let j = 0; j < 7; j++)
         box(cooler, steel, 0, 0.115 + j * 0.022, 0.194, 0.268, 0.007, 0.003);
     storageCorner(kit, root);
-    for (const x of [dividerX, dividerX + 1.02]) box(root, white, x, 0.28, 6.03, 0.04, 0.543, 0.04);
-    for (const y of [0.53, 0.032]) box(root, white, dividerX + 0.51, y, 6.03, 1.02, 0.036, 0.039);
-    for (let i = 0; i < 12; i++)
-        box(root, white, dividerX + i * 0.092, 0.28, 6.03, 0.021, 0.51, 0.021);
 }

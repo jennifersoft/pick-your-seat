@@ -20,6 +20,13 @@ function leave() {
 }
 
 const music = new Audio('./sound/playing-in-color.mp3');
+const pop = new Audio('./sound/desk-pop.wav');
+watch(playerStep, (step, previous) => {
+    if (previous === MemberStep.Finding && step === MemberStep.Found) {
+        pop.currentTime = 0;
+        void playSound(pop);
+    }
+});
 watch([playerStep, room], ([step, state]) => {
     if (step === MemberStep.Finding && state === 'ready') {
         music.currentTime = 0;
@@ -28,7 +35,10 @@ watch([playerStep, room], ([step, state]) => {
         music.pause();
     }
 });
-onUnmounted(() => music.pause());
+onUnmounted(() => {
+    music.pause();
+    pop.pause();
+});
 </script>
 
 <template>

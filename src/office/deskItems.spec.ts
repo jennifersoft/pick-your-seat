@@ -1,0 +1,89 @@
+import { Box3, Group, InstancedMesh, Texture, Vector3 } from 'three';
+import { expect, it, vi } from 'vitest';
+import { NAMES } from '@/components/types';
+import { createKit } from './model';
+import { desk, routeTo, seats } from './layout';
+import { deskPlacement } from './furniture';
+import { createDeskSetup, createFloorSetup } from './deskItems';
+import { deskProfiles } from './deskProfiles';
+
+// Test the actual geometry and batching without a browser canvas.
+vi.mock('./surfaces', () => {
+    const texture = () => new Texture();
+    return {
+        oak: texture,
+        desktop: texture,
+        beamGrain: texture,
+        plaster: texture,
+        windowView: texture,
+        softShadow: texture
+    };
+});
+
+it('외장 모니터 수와 개인 장비가 멤버를 따라가며 노트북은 따로 계산한다', () => {
+    // Inspect individual models before they are batched by material.
+    const kit = { ...createKit(), bake() {} };
+    const singles = ['alvin', 'arnold', 'potato', 'ryan', 'yoha'];
+    expect(Object.keys(deskProfiles).sort()).toEqual(NAMES);
+    for (const name of NAMES) {
+        const desktop = createDeskSetup(kit, name);
+        expect(desktop.getObjectsByProperty('name', 'monitor'), name).toHaveLength(
+            singles.includes(name) ? 1 : 2
+        );
+        expect(desktop.getObjectsByProperty('name', 'laptop'), name).toHaveLength(
+            deskProfiles[name].laptop ? 1 : 0
+        );
+        const bounds = new Box3().setFromObject(desktop, true);
+        expect(bounds.min.y, name).toBeGreaterThan(-0.008);
+        expect(bounds.max.y, name).toBeLessThan(0.76);
+        expect(Math.max(-bounds.min.x, bounds.max.x), name).toBeLessThan(desk.width / 2);
+        expect(Math.max(-bounds.min.z, bounds.max.z), name).toBeLessThan(desk.depth / 2);
+    }
+    expect(deskProfiles.arnold.screens.stand).toBe('arm');
+    expect(deskProfiles.arnold.laptop).toBe('open-center');
+    expect(deskProfiles.potato.input).toMatchObject({
+        keyboard: 'split-violet',
+        pointer: 'middle-pad'
+    });
+    expect(deskProfiles.aiden.floor).toBe('dog');
+});
+
+it('양쪽 벽과 프린터 앞 모두 바닥 소품을 통로와 의자를 피해 서랍 옆에 배치한다', () => {
+    const kit = createKit();
+    // Include the same 14 cm walking clearance as the static furniture tests.
+    const paths = seats.flatMap((seat) => {
+        const path = routeTo(seat).map(([x, z]) => new Vector3(x, 0, z));
+        return path
+            .slice(1)
+            .map((p, i) => new Box3().setFromPoints([path[i]!, p]).expandByScalar(0.14));
+    });
+    for (const name of NAMES) {
+        const top = createDeskSetup(kit, name);
+        expect(top.children.every((m) => m instanceof InstancedMesh)).toBe(true);
+        expect(top.children.length).toBeGreaterThan(0);
+        for (const seat of seats) {
+            const { side, x, z, yaw } = deskPlacement(seat);
+            const floor = createFloorSetup(kit, name, side);
+            if (!deskProfiles[name].floor) {
+                expect(floor).toBeUndefined();
+                continue;
+            }
+            const root = new Group();
+            root.add(floor!);
+            root.scale.x = side;
+            const bounds = new Box3().setFromObject(root);
+            expect(bounds.min.x, name).toBeGreaterThan(0.37);
+            expect(bounds.max.x, name).toBeLessThan(1.03);
+            expect(bounds.min.z, name).toBeGreaterThan(0.715);
+            expect(bounds.max.z, name).toBeLessThan(1.36);
+            root.scale.x = 1;
+            root.position.set(x, 0, z);
+            root.rotation.y = yaw;
+            const world = new Box3().setFromObject(root);
+            expect(
+                paths.some((path) => path.intersectsBox(world)),
+                name + ' seat ' + seat.id
+            ).toBe(false);
+        }
+    }
+});

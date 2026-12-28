@@ -164,8 +164,9 @@ canvas:active {
         0 0 0 3px #fff,
         0 3px 10px #21190048;
 }
-/* Keep numbers and names out of the way of the moving figure. */
+/* Keep labels clear of the character and the desk as it appears. */
 .pin:not([style]),
+canvas[data-revealing] + div .pin,
 canvas[data-walker] + div .pin {
     visibility: hidden;
 }

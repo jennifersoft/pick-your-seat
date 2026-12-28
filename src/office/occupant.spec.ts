@@ -197,7 +197,7 @@ it('마주 보는 좌석과 높은 책상에서 지나가는 멤버를 따라보
     }
 });
 
-it('동시에 복구된 13명도 서로 다른 간격으로 쉬고 1분 뒤에도 타이핑과 화면 확인을 계속한다', () => {
+it('복구 후 1분 뒤에도 각자 화면을 확인하고 키보드가 있는 멤버만 타이핑한다', () => {
     const rhythms = new Set<string>();
     for (const [index, name] of NAMES.entries()) {
         const seat = seats[index]!;
@@ -215,7 +215,8 @@ it('동시에 복구된 13명도 서로 다른 간격으로 쉬고 1분 뒤에�
             const reading = head.quaternion.clone().normalize().angleTo(resting) > 0.16;
             rhythm += typing ? 'T' : reading ? 'R' : changed ? '.' : '-';
         }
-        expect(rhythm).toContain('T');
+        if (name === 'ryan') expect(rhythm).not.toContain('T');
+        else expect(rhythm).toContain('T');
         expect(rhythm).toContain('R');
         expect(rhythm).toContain('-');
         rhythms.add(rhythm);

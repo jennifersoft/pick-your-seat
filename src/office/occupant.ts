@@ -18,6 +18,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { NAMES, type MemberName } from '@/components/types';
 import { seats } from './layout';
+import { deskProfiles } from './deskProfiles';
 import { group, type Kit } from './model';
 import type { WalkPose } from './walk';
 import type { Reaction } from './welcome';
@@ -99,7 +100,9 @@ export async function parseCharacters(buffer: ArrayBuffer) {
             const wave = clip('Greet_' + name);
             // Convert just once, before sharing these tracks between viewports.
             const gait = AnimationUtils.makeClipAdditive(clip('Gait_' + name));
-            return [name, { member, wave, gait, routine: deskRoutine(name, phrases) }] as const;
+            const hasKeyboard = deskProfiles[name].input.keyboard !== 'none';
+            const routine = deskRoutine(name, hasKeyboard ? phrases : [reading, reading, reading]);
+            return [name, { member, wave, gait, routine }] as const;
         })
     );
     // Blender actions are keyed by physical seat ID, independent of its display number.

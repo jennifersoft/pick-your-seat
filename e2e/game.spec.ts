@@ -19,6 +19,13 @@ const cards = [
     'rndCenter'
 ];
 
+async function pauseGameClock(page: Page) {
+    // Pause before navigation so a slow WebGL startup cannot overshoot pauseAt.
+    const time = Date.UTC(2026, 0, 1);
+    await page.clock.install({ time });
+    await page.clock.pauseAt(time + 60_000);
+}
+
 async function checkCharacter(page: Page, name: string) {
     const character = page.locator('.member-action canvas');
     await expect(character).toBeVisible();
@@ -91,7 +98,7 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 오프라인 좌
     page.on('response', (response) => {
         if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`);
     });
-    await page.clock.install();
+    await pauseGameClock(page);
     await page.goto('./');
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     const start = button('시작하기');
@@ -109,7 +116,8 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 오프라인 좌
         items.map((item) => item.getAttribute('data-name')!)
     );
     const assigned = new Set<number>();
-    await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000));
+    const desks = Array<string>(13).fill('');
+    await expect(canvas).toHaveAttribute('data-desks', desks.join(','));
     async function drawMember(name: string, i: number) {
         const member = page.locator(`button[data-name="${name}"]`);
         await member.click();
@@ -117,6 +125,7 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 오프라인 좌
         await expect(button('평면')).toBeDisabled();
         await expect(seated).toHaveCount(i);
         await expect(canvas).toHaveAttribute('data-walker', name);
+        await expect(canvas).toHaveAttribute('data-desks', desks.join(','));
         const character = await checkCharacter(page, name);
         if (i === 0) {
             const first = await character.screenshot();
@@ -133,9 +142,13 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 오프라인 좌
         const pin = page.locator(`[data-seat][data-member="${name}"]`);
         await expect(pin).toHaveClass(/arrived/);
         const id = Number(await pin.getAttribute('data-seat'));
+        desks[id] = name;
+        await expect(canvas).toHaveAttribute('data-desks', desks.join(','));
+        await expect(canvas).toHaveAttribute('data-revealing', name);
         expect(assigned.has(id)).toBe(false);
         assigned.add(id);
         await page.clock.fastForward(1100);
+        await expect(canvas).not.toHaveAttribute('data-revealing');
         const card = button('카드 확인');
         await expect(card.locator('img')).toHaveAttribute('src', './card/' + cards[id] + '.svg');
         await card.click();
@@ -198,6 +211,7 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 오프라인 좌
     await page.clock.fastForward(1000);
     await start.click();
     await expect(page.locator('.member-item:enabled')).toHaveCount(13);
+    await expect(canvas).toHaveAttribute('data-desks', desks.fill('').join(','));
     await expect(seated).toHaveCount(0);
     await expect(canvas).not.toHaveAttribute('data-walker');
     await expect(page.locator('[data-seat]')).toHaveCount(13);
@@ -217,12 +231,11 @@ test('착석 5초 이후에도 동작을 이어가고 동작 줄이기를 켜면
         await change.dispose();
     }
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await page.clock.install();
+    await pauseGameClock(page);
     await page.goto('./');
     await button('시작하기').click();
     const member = page.locator('[data-name="david"]');
     await expect(member).toBeEnabled();
-    await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000));
     await member.click();
     await button('이동 건너뛰기').click();
     await page.clock.fastForward(1100);
@@ -249,12 +262,11 @@ test('작은 화면의 멤버 패널은 동작 줄이기를 따르고 3D 연결�
 }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.clock.install();
+    await pauseGameClock(page);
     await page.goto('./');
     await page.getByRole('button', { name: '시작하기' }).click();
     const member = page.locator('[data-name="potato"]');
     await expect(member).toBeEnabled();
-    await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000));
     await member.click();
     const portrait = await checkCharacter(page, 'potato');
     const skip = page.getByRole('button', { name: '이동 건너뛰기' });
@@ -271,19 +283,19 @@ test('작은 화면의 멤버 패널은 동작 줄이기를 따르고 3D 연결�
     await checkCharacter(page, 'potato');
     await skip.click();
     await expect(page.locator('.pin[data-member="potato"]')).toHaveCount(1);
+    await expect(page.locator('.game-board canvas')).toHaveAttribute('data-desks', /potato/);
+    await expect(page.locator('.game-board canvas')).not.toHaveAttribute('data-revealing');
 });
 
 test('모바일에서 3D 재시도 시 착석한 멤버와 이동 중인 멤버의 자리를 유지한다', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.clock.install();
+    await pauseGameClock(page);
     await page.goto('./#office');
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     const canvas = page.locator('.game-board canvas');
     const yoha = page.locator('.pin[data-member="yoha"]');
     await button('게임 시작').click();
     await expect(canvas).toBeVisible();
-    // A slow renderer must not finish a walk while the retry and skip controls are checked.
-    await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000));
     await page.locator('[data-name="yoha"]').click();
     await button('이동 건너뛰기').click();
     await page.clock.fastForward(1100);
@@ -311,6 +323,10 @@ test('모바일에서 3D 재시도 시 착석한 멤버와 이동 중인 멤버�
     await page.clock.fastForward(500);
     await checkCharacter(page, 'david');
     await expect(yoha).toHaveAttribute('data-seat', id!);
+    const restored = (await canvas.getAttribute('data-desks'))!.split(',');
+    expect(restored[Number(id)]).toBe('yoha');
+    expect(restored.filter(Boolean)).toEqual(['yoha']);
+    await expect(canvas).not.toHaveAttribute('data-revealing');
     await button('이동 건너뛰기').click();
     await page.clock.fastForward(1100);
     await button('카드 확인').click();

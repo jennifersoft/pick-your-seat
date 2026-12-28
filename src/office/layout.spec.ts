@@ -27,8 +27,7 @@ it.each(seats)('좌석 ID $id 경로가 문에서 출발해 가구와 칸막이�
     // Axis-aligned floor footprints [min X, max X, min Z, max Z].
     const obstacles: [number, number, number, number][] = [
         [-table.width / 2, table.width / 2, table.start, table.end],
-        [-1.13, 1.13, 3.93, 4.51], // copier cabinet
-        [dividerX, dividerX + 1.02, 6.01, 6.05] // open gate
+        [-1.13, 1.13, 3.93, 4.51] // copier cabinet
     ];
     for (const [x, z, w, d] of fixedWalls)
         obstacles.push([x - w / 2, x + w / 2, z - d / 2, z + d / 2]);

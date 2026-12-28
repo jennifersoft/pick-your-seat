@@ -9,6 +9,7 @@ import {
     WebGLRenderer,
     MathUtils,
     MeshBasicMaterial,
+    type Group,
     RingGeometry,
     Mesh,
     InstancedMesh,
@@ -16,8 +17,10 @@ import {
     Matrix4
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { createKit, disposeModel } from './model';
+import { createKit, disposeModel, group } from './model';
 import { createRoom } from './room';
+import { createDeskSetup, createFloorSetup } from './deskItems';
+import { deskPlacement } from './furniture';
 import type { Cast, Occupant } from './occupant';
 import { createWalk } from './walk';
 import { planWelcome, reactionAt } from './welcome';
@@ -25,6 +28,14 @@ import type { MemberName } from '@/components/types';
 import { room, routeTo, seats, type Seat } from './layout';
 
 export { loadCharacters } from './occupant';
+
+const revealMs = 440;
+
+interface DeskSetup {
+    root: Group;
+    top: Group;
+    floor?: Group;
+}
 
 const viewpoints = {
     entrance: { position: [room.entranceX + 0.19, 1.58, -6.06], target: [-1.01, 1.12, 2.2] },
@@ -107,9 +118,14 @@ export function createViewer(
     const working = new Map<Occupant, { seatId: number; start: number }>();
     let nextDeskFrame = 0;
     let preview: Occupant | undefined;
+    const previewDesks = new Map<number, DeskSetup>();
+    const desks = seats.map(() => '');
+    canvas.dataset.desks = desks.join(',');
+    let reveal: { setup: DeskSetup; start: number } | undefined;
     let trip:
         | {
               actor: Occupant;
+              name: MemberName;
               route: ReturnType<typeof createWalk>;
               greetings: ReturnType<typeof planWelcome>;
               seat: Seat;
@@ -157,6 +173,16 @@ export function createViewer(
         dirty = true;
     }
 
+    function settleDesk() {
+        if (!reveal) return;
+        reveal.setup.top.scale.setScalar(1);
+        reveal.setup.floor?.scale.setScalar(1);
+        reveal = undefined;
+        delete canvas.dataset.revealing;
+        renderer.shadowMap.needsUpdate = true;
+        dirty = true;
+    }
+
     function draw(now: number) {
         frame = 0;
         const walkTime = trip ? Math.max(0, now - trip.start) * trip.actor.pace : 0;
@@ -184,8 +210,21 @@ export function createViewer(
             }
             frame = requestAnimationFrame(draw);
         }
+        if (reveal) {
+            const t = MathUtils.clamp((now - reveal.start) / revealMs, 0, 1);
+            if (t === 1) settleDesk();
+            else {
+                // Spring up from the tabletop. Keep the footprint inside its edges.
+                const height = 1 - (1 - t) ** 3 * Math.cos(2 * Math.PI * t);
+                const spread = Math.min(1, height);
+                reveal.setup.top.scale.set(spread, height, spread);
+                // Floor props rise in place to keep clear of the chair and legs.
+                reveal.setup.floor?.scale.set(1, height, 1);
+                dirty = true;
+            }
+        }
         if (focus) {
-            const t = MathUtils.smoothstep(now - focus.start, 0, 520);
+            const t = reduceMotion.matches ? 1 : MathUtils.smoothstep(now - focus.start, 0, 400);
             const { x, z } = projected.lerpVectors(focus.origin, focus.target, t);
             frameMap(x, z, MathUtils.lerp(focus.zoom, view === 'overview' ? 1 : 1.32, t));
             if (t === 1) {
@@ -199,7 +238,7 @@ export function createViewer(
             model.right.visible = dir.x > 0.06;
             model.front.visible = dir.z < -0.06;
             model.rear.visible = dir.z > 0.06;
-            if (!trip || !game) anchorPins();
+            if ((!trip && !reveal) || !game) anchorPins();
         }
         // Limit background gestures to 20 fps without slowing walks or camera controls.
         let deskChanged = false;
@@ -219,7 +258,8 @@ export function createViewer(
                 }
             }
         }
-        if (working.size && !reduceMotion.matches && !frame) frame = requestAnimationFrame(draw);
+        if ((reveal || (working.size && !reduceMotion.matches)) && !frame)
+            frame = requestAnimationFrame(draw);
         if (dirty || trip || deskChanged) {
             renderer.render(scene, camera);
             dirty = false;
@@ -230,6 +270,7 @@ export function createViewer(
         if (!frame) frame = requestAnimationFrame(draw);
     }
     function restAtDesks() {
+        settleDesk();
         for (const [actor, { seatId }] of working) {
             if (game) actor.work(seatId, 0);
             else actor.atDesk(seatId, 0);
@@ -272,7 +313,13 @@ export function createViewer(
     }
 
     function stop() {
+        settleDesk();
         if (preview) {
+            for (const desk of previewDesks.values()) {
+                if (desk.root.visible) renderer.shadowMap.needsUpdate = true;
+                desk.root.visible = false;
+            }
+            canvas.dataset.desks = desks.fill('').join(',');
             working.delete(preview);
             preview.root.visible = false;
         }
@@ -286,7 +333,7 @@ export function createViewer(
         stop();
         view = next;
         const inside = next !== 'overview' && next !== 'plan';
-        // Only a change in divider height or adding an occupant changes the shadow map.
+        // Recompute static shadows when the dividers change height.
         if (model.roof.visible !== inside) renderer.shadowMap.needsUpdate = true;
         model.roof.visible = inside;
         sun.intensity = inside ? 0.82 : 1.48;
@@ -359,42 +406,67 @@ export function createViewer(
         const route = createWalk(seat);
         actor.pose(route.sample(0), seat.id, 0);
         const greetings = game && !reduceMotion.matches ? planWelcome(route, game.seats, name) : [];
-        trip = { actor, route, seat, greetings, start: performance.now(), done };
+        trip = { actor, name, route, seat, greetings, start: performance.now(), done };
         canvas.dataset.walker = name;
         invalidate();
     }
 
-    function sit(actor: Occupant, seat: Seat, route = createWalk(seat)) {
+    function sit(actor: Occupant, name: MemberName, seat: Seat, route = createWalk(seat)) {
         actor.sit(route.sample(route.duration), seat.id);
+        const { x, y, z, yaw, side } = deskPlacement(seat);
+        // Reuse David's setup for either drawer orientation in the tour.
+        let setup = previewDesks.get(side);
+        if (!setup) {
+            const root = group(scene);
+            const top = createDeskSetup(kit, name);
+            const floor = createFloorSetup(kit, name, side);
+            root.add(top);
+            if (floor) root.add(floor);
+            setup = { root, top, floor };
+            if (!game) previewDesks.set(side, setup);
+        }
+        setup.root.position.set(x, 0, z);
+        setup.root.rotation.y = yaw;
+        setup.top.position.y = y + 0.009;
+        setup.root.visible = true;
+        desks[seat.id] = name;
+        canvas.dataset.desks = desks.join(',');
         labels[seat.id]!.y = 1.78;
         if (game || !reduceMotion.matches)
             working.set(actor, { seatId: seat.id, start: performance.now() });
-        if (game) {
-            actor.mesh.castShadow = true;
-            renderer.shadowMap.needsUpdate = true;
-        }
+        if (game) actor.mesh.castShadow = true;
+        renderer.shadowMap.needsUpdate = true;
+        return setup;
     }
 
     function finishWalk() {
         if (!trip) return;
-        const { route, actor, seat } = trip;
+        const { route, actor, name, seat } = trip;
         trip = undefined;
         nextDeskFrame = 0;
         delete canvas.dataset.walker;
-        sit(actor, seat, route);
+        const setup = sit(actor, name, seat, route);
+        const now = performance.now();
+        if (!reduceMotion.matches) {
+            canvas.dataset.revealing = name;
+            reveal = { setup, start: now };
+        }
         if (game) {
             const [x, z] = seat.chair;
             marker.position.set(x, 0.017, z);
             marker.visible = true;
             if (reduceMotion.matches) orbit.enabled = true;
-            else
+            else {
+                // Also frame the correct desk if the player skipped the approach.
+                if (view === 'overview') frameMap(0.9 * x, 0.9 * z, 2.55);
                 focus = {
                     target:
                         view === 'overview' ? new Vector3() : new Vector3(x * 0.52, 0, z * 0.52),
                     origin: orbit.target.clone(),
                     zoom: map.zoom,
-                    start: performance.now()
+                    start: now + 380
                 };
+            }
         }
         invalidate();
     }
@@ -440,7 +512,7 @@ export function createViewer(
     if (game) {
         for (const seat of seats) {
             const name = game.seats[seat.id];
-            if (name) sit(createOccupant(scene, name, kit), seat);
+            if (name) sit(createOccupant(scene, name, kit), name, seat);
         }
     }
     reduceMotion.addEventListener('change', motionChanged);
@@ -463,6 +535,9 @@ export function createViewer(
         zoom,
         dispose() {
             observer.disconnect();
+            delete canvas.dataset.revealing;
+            delete canvas.dataset.desks;
+            delete canvas.dataset.walker;
             if (frame) cancelAnimationFrame(frame);
             reduceMotion.removeEventListener('change', motionChanged);
             orbit.removeEventListener('change', invalidate);

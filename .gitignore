@@ -28,3 +28,6 @@ coverage
 
 test-results/
 playwright-report/
+
+# Local desk reference footage
+/data/*.[mM][oO][vV]

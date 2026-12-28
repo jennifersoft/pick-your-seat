@@ -2,6 +2,9 @@ import {
     AnimationMixer,
     AnimationClip,
     AnimationUtils,
+    type AnimationAction,
+    Euler,
+    Quaternion,
     SkinnedMesh,
     Skeleton,
     Sphere,
@@ -17,6 +20,7 @@ import { NAMES, type MemberName } from '@/components/types';
 import { seats } from './layout';
 import { group, type Kit } from './model';
 import type { WalkPose } from './walk';
+import type { Reaction } from './welcome';
 import castUrl from './members.glb?url';
 
 let pending: Promise<Cast> | undefined;
@@ -86,6 +90,7 @@ export async function parseCharacters(buffer: ArrayBuffer) {
     const desk = pair('Desk');
     const typing = pair('Typing');
     const reading = pair('Reading');
+    const welcome = pair('Welcome');
     const phrases = [typing, reading, desk, reading, typing, desk];
     const members = new Map(
         NAMES.map((name) => {
@@ -118,9 +123,26 @@ export async function parseCharacters(buffer: ArrayBuffer) {
         rig.add(mesh, pelvis);
         const mixer = new AnimationMixer(rig);
         const accent = mixer.clipAction(gait);
+        const head = mesh.skeleton.getBoneByName('Head')!;
+        const original = new Quaternion();
+        const parentRotation = new Quaternion();
+        const aim = new Quaternion();
+        const angles = new Euler(0, 0, 0, 'YXZ');
+        let looking = false;
+        let waving: AnimationAction | undefined;
         let current: AnimationClip | undefined;
 
-        function sample(animation: AnimationClip, seconds: number, walk?: WalkPose) {
+        function sample(
+            animation: AnimationClip,
+            seconds: number,
+            walk?: WalkPose,
+            overlay?: { clip: AnimationClip; progress: number; weight: number }
+        ) {
+            // The mixer can skip writing an unchanged key. Never accumulate our gaze offset.
+            if (looking) {
+                head.quaternion.copy(original);
+                looking = false;
+            }
             const action = mixer.clipAction(animation);
             if (current !== animation) {
                 mixer.stopAllAction();
@@ -138,6 +160,19 @@ export async function parseCharacters(buffer: ArrayBuffer) {
                 accent.time = ((walk.beat % 2) / 2) * gait.duration;
                 accent.setEffectiveWeight(walk.strength);
             } else if (accent.isScheduled()) accent.stop();
+            if (overlay) {
+                waving = mixer.clipAction(overlay.clip);
+                if (!waving.isScheduled()) {
+                    waving.reset().play();
+                    waving.paused = true;
+                }
+                waving.time = overlay.progress * overlay.clip.duration;
+                waving.setEffectiveWeight(overlay.weight);
+            } else if (waving) {
+                waving.stop();
+                waving = undefined;
+            }
+            action.setEffectiveWeight(1 - (overlay?.weight ?? 0));
             // The route clock owns playback, including seeking directly to the last frame.
             action.time = Math.min(seconds, animation.duration);
             mixer.update(0);
@@ -182,12 +217,47 @@ export async function parseCharacters(buffer: ArrayBuffer) {
             return elapsedMs < clip.duration * 1000;
         }
 
+        function lookAtWalker(seatId: number, { target, progress }: Reaction) {
+            const { chair, facing } = seats[seatId]!;
+            const dx = (target.x - chair[0]) * facing;
+            const dz = (target.z - chair[1]) * facing;
+            const yaw = MathUtils.clamp(Math.atan2(dx, Math.max(0, dz)), -1.08, 1.08);
+            // Eye level rises about 26 cm from sitting to standing.
+            const pitch = Math.min(0.2, Math.atan2(0.26, Math.hypot(dx, dz)));
+            const weight =
+                MathUtils.smoothstep(progress, 0, 0.24) *
+                (1 - MathUtils.smoothstep(progress, 0.65, 1));
+            angles.set(-pitch, (facing === 1 ? 0 : Math.PI) + yaw, 0);
+            head.parent!.getWorldQuaternion(parentRotation);
+            aim.setFromEuler(angles).premultiply(parentRotation.invert());
+            original.copy(head.quaternion);
+            head.quaternion.slerp(aim, weight * 0.94);
+            looking = true;
+        }
+
         let active = false;
-        function work(seatId: number, elapsedMs: number) {
+        function work(seatId: number, elapsedMs: number, reaction?: Reaction) {
             const t = (elapsedMs / 1000) % routine.period;
             const cue = routine.cues.find(({ start, end }) => start <= t && t < end);
-            if (cue) {
-                sample(seatId === 12 ? cue.high : cue.normal, (t - cue.start) * cue.rate);
+            if (cue || reaction) {
+                const base = cue ?? desk;
+                const progress = reaction?.progress ?? 0;
+                const overlay = reaction?.wave
+                    ? {
+                          clip: seatId === 12 ? welcome.high : welcome.normal,
+                          progress,
+                          weight:
+                              MathUtils.smoothstep(progress, 0, 0.14) *
+                              (1 - MathUtils.smoothstep(progress, 0.86, 1))
+                      }
+                    : undefined;
+                sample(
+                    seatId === 12 ? base.high : base.normal,
+                    cue ? (t - cue.start) * cue.rate : 0,
+                    undefined,
+                    overlay
+                );
+                if (reaction) lookAtWalker(seatId, reaction);
                 active = true;
                 return true;
             }

@@ -6,7 +6,28 @@ from mathutils import Matrix, Vector
 
 from motion import EYE, KNUCKLES, align, keyboard_pose, knee_position, palm_rotation, pivot, rotate, smooth
 
-GESTURES = {'Desk': 5, 'Typing': 3.2, 'Reading': 3.8}
+GESTURES = {'Desk': 5, 'Typing': 3.2, 'Reading': 3.8, 'Welcome': 2}
+
+
+def welcome_arm(t, raised, shoulder, elbow, wrist, hand):
+    # Pivot each segment through an arc so the wrist clears the keys and
+    # the elbow stays outside the torso on the way up and back down.
+    def arc(start, end):
+        length = start.length + (end.length - start.length) * raised
+        return start.lerp(end, raised).normalized() * length
+
+    phase = 4 * pi * (t - 0.48) / 1.04
+    energy = smooth(0.32, 0.58, t) * (1 - smooth(1.38, 1.64, t))
+    sweep = 0.225 * energy * sin(phase)
+    tilt = -0.23 + sweep
+    upper = arc(elbow - shoulder, Vector((-0.208, -0.131, -0.024 + 0.041 * sweep)))
+    lower = arc(wrist - elbow, Vector((0.206 * sin(tilt), -0.102, 0.206 * cos(tilt))))
+    # Let the wrist follow the forearm, with the palm facing forward.
+    follow = 0.155 * energy * sin(phase - 0.43)
+    wave = rotate(0.075, tilt + follow) @ rotate(pi, 0, -pi / 2)
+    palm = hand.to_quaternion().slerp(wave.to_quaternion(), raised)
+    elbow = shoulder + upper
+    return elbow, elbow + lower, palm.to_matrix().to_4x4()
 
 
 def desk(gesture, t, seat_id, joints, P, N):
@@ -14,8 +35,12 @@ def desk(gesture, t, seat_id, joints, P, N):
         return smooth(start, rise, t) * (1 - smooth(fall, end, t))
 
     breath = (1 - cos(2 * pi * t / GESTURES[gesture])) / 2
-    first = second = glance = lift = nod = 0
-    if gesture == 'Reading':
+    first = second = glance = lift = nod = raised = 0
+    if gesture == 'Welcome':
+        raised = hold(0.04, 0.48, 1.52, 1.96)
+        nod = 0.083 * hold(0.40, 0.63, 0.68, 0.95)
+        blinks = (0.57,)
+    elif gesture == 'Reading':
         # Lift the gaze, scan across the screen, then give a small nod.
         lift = hold(0.08, 0.72, 3.07, 3.76)
         glance = -1.35 * hold(0.12, 0.91, 1.44, 2.28) + 0.61 * hold(1.58, 2.36, 2.78, 3.58)
@@ -53,10 +78,15 @@ def desk(gesture, t, seat_id, joints, P, N):
         tap = 0.011 * (first * sin(phase) + second * sin(0.84 * phase))
         reach = (first + second) * sin(5 * t + side)
         elbow, wrist = keyboard_pose(seat_id, side, tap, reach)
+        hand = palm_rotation(side, -1.49 + 4 * tap, tap=tap)
+        if raised and side == -1:
+            elbow, wrist, hand = welcome_arm(t, raised, chest @ S, elbow, wrist, hand)
         pose['Arm' + suffix] = align(S, E, chest @ S, elbow)
         pose['Forearm' + suffix] = align(E, W, elbow, wrist)
-        hand = palm_rotation(side, -1.49 + 4 * tap, tap=tap)
         pose['Hand' + suffix] = pivot(W, wrist, hand)
-    for finger in KNUCKLES:
+    for finger, (base, spread) in KNUCKLES.items():
         pose[finger] = pose['Hand.R']
+        if raised:
+            unroll = 0.14 if finger == 'Thumb' else 0.41
+            pose[finger] = pose['Hand.R'] @ pivot(base, base, rotate(spread * raised, unroll * raised))
     return pose

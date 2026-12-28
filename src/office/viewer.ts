@@ -20,6 +20,7 @@ import { createKit, disposeModel } from './model';
 import { createRoom } from './room';
 import type { Cast, Occupant } from './occupant';
 import { createWalk } from './walk';
+import { planWelcome, reactionAt } from './welcome';
 import type { MemberName } from '@/components/types';
 import { room, routeTo, seats, type Seat } from './layout';
 
@@ -110,6 +111,7 @@ export function createViewer(
         | {
               actor: Occupant;
               route: ReturnType<typeof createWalk>;
+              greetings: ReturnType<typeof planWelcome>;
               seat: Seat;
               start: number;
               done: () => void;
@@ -157,20 +159,20 @@ export function createViewer(
 
     function draw(now: number) {
         frame = 0;
+        const walkTime = trip ? Math.max(0, now - trip.start) * trip.actor.pace : 0;
         if (trip) {
-            const { route, actor, seat, start, done } = trip;
-            const elapsed = Math.max(0, now - start) * actor.pace;
-            if (elapsed >= actor.duration(seat.id)) {
+            const { route, actor, seat, done } = trip;
+            if (walkTime >= actor.duration(seat.id)) {
                 finishWalk();
                 done();
                 return;
             }
-            const pose = route.sample(elapsed);
-            actor.pose(pose, seat.id, elapsed);
+            const pose = route.sample(walkTime);
+            actor.pose(pose, seat.id, walkTime);
             if (game) {
                 if (view === 'overview' && !reduceMotion.matches) {
                     // Follow the current player, without revealing the destination.
-                    const t = MathUtils.smoothstep(elapsed, 0, 720);
+                    const t = MathUtils.smoothstep(walkTime, 0, 720);
                     const { x, z } = pose.position;
                     frameMap(0.9 * x * t, 0.9 * z * t, 1 + 1.55 * t);
                 } else {
@@ -206,7 +208,10 @@ export function createViewer(
             for (const [actor, { seatId, start }] of working) {
                 const elapsed = Math.max(0, now - start);
                 if (game) {
-                    if (actor.work(seatId, elapsed)) deskChanged = true;
+                    const reaction =
+                        trip &&
+                        reactionAt(trip.greetings, seatId, walkTime, trip.actor.root.position);
+                    if (actor.work(seatId, elapsed, reaction)) deskChanged = true;
                 } else {
                     // The tour still previews just one seated action.
                     if (!actor.atDesk(seatId, elapsed)) working.delete(actor);
@@ -353,7 +358,8 @@ export function createViewer(
         actor.root.visible = true;
         const route = createWalk(seat);
         actor.pose(route.sample(0), seat.id, 0);
-        trip = { actor, route, seat, start: performance.now(), done };
+        const greetings = game && !reduceMotion.matches ? planWelcome(route, game.seats, name) : [];
+        trip = { actor, route, seat, greetings, start: performance.now(), done };
         canvas.dataset.walker = name;
         invalidate();
     }
@@ -373,6 +379,7 @@ export function createViewer(
         if (!trip) return;
         const { route, actor, seat } = trip;
         trip = undefined;
+        nextDeskFrame = 0;
         delete canvas.dataset.walker;
         sit(actor, seat, route);
         if (game) {

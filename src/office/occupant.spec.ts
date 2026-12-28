@@ -162,6 +162,41 @@ it('두 책상 높이에서 손을 움직이고 모니터를 본 뒤 착석 자�
     }
 });
 
+it('마주 보는 좌석과 높은 책상에서 지나가는 멤버를 따라보고 오른손을 흔든 뒤 업무로 복귀한다', () => {
+    for (const seat of [seats[6]!, seats[7]!, seats[12]!]) {
+        const { sample, duration } = createWalk(seat);
+        const actor = createOccupant(new Scene(), 'potato');
+        actor.sit(sample(duration), seat.id);
+        const head = actor.mesh.skeleton.getBoneByName('Head')!;
+        const gaze = () => head.getWorldDirection(new Vector3());
+        const rest = gaze();
+        const left = joint(actor, 'HandL');
+        const right = joint(actor, 'HandR');
+        const foot = joint(actor, 'ShoeR');
+        const target = actor.root.position.clone().add(new Vector3(1.7, 0, 1.5 * seat.facing));
+        const glance = { wave: false, progress: 0.5, target };
+        actor.work(seat.id, 0, glance);
+        const first = gaze();
+        expect(first.x).toBeGreaterThan(0.45);
+        expect(first.y).toBeGreaterThan(0);
+        expect(joint(actor, 'HandR').distanceTo(right)).toBeLessThan(0.005);
+        actor.work(seat.id, 0, glance);
+        expect(gaze().distanceTo(first)).toBeLessThan(0.001);
+        target.x -= 3.4;
+        actor.work(seat.id, 1800, { wave: true, progress: 0.305, target });
+        expect(gaze().x).toBeLessThan(-0.45);
+        const raised = joint(actor, 'HandR');
+        expect(raised.y).toBeGreaterThan(1.1);
+        actor.work(seat.id, 2000, { wave: true, progress: 0.435, target });
+        expect(Math.abs(joint(actor, 'HandR').x - raised.x)).toBeGreaterThan(0.04);
+        expect(joint(actor, 'HandL').distanceTo(left)).toBeLessThan(0.005);
+        expect(joint(actor, 'ShoeR').distanceTo(foot)).toBeLessThan(0.005);
+        actor.work(seat.id, 0);
+        expect(gaze().distanceTo(rest)).toBeLessThan(0.005);
+        expect(joint(actor, 'HandR').distanceTo(right)).toBeLessThan(0.005);
+    }
+});
+
 it('동시에 복구된 13명도 서로 다른 간격으로 쉬고 1분 뒤에도 타이핑과 화면 확인을 계속한다', () => {
     const rhythms = new Set<string>();
     for (const [index, name] of NAMES.entries()) {

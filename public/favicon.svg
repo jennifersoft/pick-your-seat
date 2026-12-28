@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>JENNIFER — Pick Your Seat</title>
+  <rect width="64" height="64" rx="16" fill="#232622"/>
+  <g fill="none" stroke="#fffefa" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 25h21m-18 0v20M36 42v8m-9 3 9-3 9 3"/>
+    <path d="M11 10l3 5h10" stroke-width="5"/>
+    <path d="M50 14v10q0 14-14 14h-8" stroke="#ffcb6c" stroke-width="12"/>
+  </g>
+</svg>

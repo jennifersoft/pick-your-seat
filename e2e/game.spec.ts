@@ -83,6 +83,9 @@ test('입체 시점은 출입문과 생수대 쪽 폭이 같고 회전 후에도
 test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 오프라인 좌석표 저장과 재시작', async ({
     page
 }) => {
+    // The full round renders 13 turns with software WebGL on CI. Keep a much
+    // shorter limit on each turn so a stalled animation identifies the member.
+    test.setTimeout(120_000);
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('response', (response) => {
@@ -107,7 +110,7 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 오프라인 좌
     );
     const assigned = new Set<number>();
     await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000));
-    for (const [i, name] of names.entries()) {
+    async function drawMember(name: string, i: number) {
         const member = page.locator(`button[data-name="${name}"]`);
         await member.click();
         await page.clock.fastForward(1300);
@@ -150,6 +153,11 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 오프라인 좌
         }
         if (i === 5) await button('평면').click();
     }
+    for (const [i, name] of names.entries()) {
+        await test.step(`${i + 1}번째 ${name} 추첨과 카드 확인`, () => drawMember(name, i), {
+            timeout: 15_000
+        });
+    }
     await page.clock.resume();
     await expect(page.getByText('모두 자리를 찾으셨네요.')).toBeVisible();
     await button('입체').click();
@@ -179,7 +187,7 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 오프라인 좌
             }, compact)
         )
         .toBe(13);
-    await checkDownload(page);
+    await test.step('오프라인 좌석표 내려받기', () => checkDownload(page), { timeout: 15_000 });
     await page.context().setOffline(false);
     await button('게임 다시하기').click();
     await expect(start).toBeVisible();

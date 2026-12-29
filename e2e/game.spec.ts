@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const entranceLeadMs = 1700;
 
@@ -62,6 +62,14 @@ async function checkCharacter(page: Page, name: string) {
     return character;
 }
 
+async function downloadFrom(control: Locator) {
+    const [download] = await Promise.all([
+        control.page().waitForEvent('download', { timeout: 15_000 }),
+        control.click()
+    ]);
+    return download;
+}
+
 async function checkDownloads(page: Page) {
     const shared = page.getByRole('button', { name: '공유용', exact: true });
     const entrance = page.getByRole('button', { name: '입구 안내용', exact: true });
@@ -71,9 +79,7 @@ async function checkDownloads(page: Page) {
     async function downloadChart(filename: string, width: number, height: number) {
         await expect(link).toHaveAttribute('download', filename);
         await expect(link).toBeInViewport({ ratio: 1 });
-        const pendingDownload = page.waitForEvent('download');
-        await link.click();
-        const download = await pendingDownload;
+        const download = await downloadFrom(link);
         expect(download.suggestedFilename()).toBe(filename);
         const png = await readFile(await download.path());
         expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
@@ -168,9 +174,10 @@ test('입체 시점은 출입문과 생수대 쪽 폭이 같고 회전 후에도
 test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 오프라인 좌석표 저장과 재시작', async ({
     page
 }) => {
-    // The full round renders 13 turns with software WebGL on CI. Keep a much
-    // shorter limit on each turn so a stalled animation identifies the member.
-    test.setTimeout(120_000);
+    // Keep the desktop layout with fewer pixels to draw in software WebGL.
+    // Allow time for all 13 turns plus exports, still bounding each turn and download.
+    test.slow();
+    await page.setViewportSize({ width: 960, height: 720 });
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('response', (response) => {
@@ -323,9 +330,7 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 오프라인 좌
         // The zoom control overlays the canvas. Leave its hover state before comparing.
         await photo.hover();
         const plan = await canvas.screenshot();
-        const pending = page.waitForEvent('download');
-        await photo.click();
-        const download = await pending;
+        const download = await downloadFrom(photo);
         expect(download.suggestedFilename()).toBe('jennifer-rnd-group-2026.png');
         const png = await readFile(await download.path());
         expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');

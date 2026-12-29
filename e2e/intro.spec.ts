@@ -74,6 +74,8 @@ test('3D 사무실을 내려받는 동안 정지 화면에서 바로 시작할 �
 
 test('캐릭터 로딩과 별개로 입장하고 키보드로 마지막 멤버까지 이동할 수 있다', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
+    // Keep the 3D office still while Chromium scrolls the list with each Tab.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     const cast = Promise.withResolvers<void>();
     await page.route('**/members*.glb', async (route) => {
         await cast.promise;

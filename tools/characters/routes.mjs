@@ -34,8 +34,16 @@ function footprints(route, seat) {
     const lead = -Math.sign(sample(0).lateral);
     const offset = sample(0).beat;
     const beatMs = approachMs / steps;
+    const stop = sample(approachMs);
     function plant(i, side) {
         const { position, yaw } = sample(Math.max(0, Math.min(i, steps)) * beatMs);
+        // On the last half-step into an end desk, keep the leading
+        // foot on its own side of the stance before it steps sideways.
+        if (i === steps - 1) {
+            const outward = side * seat.facing;
+            const inward = (stop.position.x - position.x) * outward;
+            if (inward > 0) position.x = stop.position.x;
+        }
         return {
             x: position.x - side * 0.123 * cos(yaw),
             z: position.z + side * 0.123 * sin(yaw),
@@ -75,8 +83,16 @@ function footprints(route, seat) {
                 yaw: plant(steps, side).yaw
             };
         }
-        const dx = a.x + (b.x - a.x) * mix - p.position.x;
-        const dz = a.z + (b.z - a.z) * mix - p.position.z;
+        // Fit a quadratic through the shoe's own side at mid-stride.
+        // Only change the swing. A planted foot stays fixed in world space.
+        let dx = a.x + (b.x - a.x) * mix - p.position.x;
+        let dz = a.z + (b.z - a.z) * mix - p.position.z;
+        if (start < steps - 1 && mix > 0 && mix < 1) {
+            const mid = plant(start < 0 ? 0.5 : start + 1, side);
+            const weight = 4 * mix * (1 - mix);
+            dx += weight * (mid.x - (a.x + b.x) / 2);
+            dz += weight * (mid.z - (a.z + b.z) / 2);
+        }
         return {
             x: -dx * cos(p.yaw) + dz * sin(p.yaw),
             y: dx * sin(p.yaw) + dz * cos(p.yaw),

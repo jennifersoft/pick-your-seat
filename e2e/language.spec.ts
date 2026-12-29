@@ -91,19 +91,16 @@ test.describe('영문 브라우저', () => {
             );
         }
         await expect(button(page, 'Print')).toBeInViewport();
-        const language = page.getByRole('combobox', { name: 'Chart language' });
+        await expect(page.getByRole('combobox')).toHaveCount(0);
         const original = await link.getAttribute('href');
-        await language.selectOption('ko');
-        await expect(link).toHaveAttribute('download', 'jennifer-rnd-seats-entrance-ko-2027.png');
-        expect((await link.getAttribute('href')) === original).toBe(false);
+        expect((await page.locator('.entrance-print').getAttribute('src')) === original).toBe(true);
         await expect(page.locator('html')).toHaveAttribute('lang', 'en');
         await button(page, 'Preview').click();
         const preview = page.getByRole('dialog', { name: 'Seating chart preview' });
+        expect((await preview.locator('img').getAttribute('src')) === original).toBe(true);
         await expect(preview.getByRole('listitem').last()).toBeInViewport();
         await button(page, 'Close preview').click();
         await expect(preview).toHaveCount(0);
-        await language.selectOption('en');
-        expect((await link.getAttribute('href')) === original).toBe(true);
         await page.context().setOffline(false);
         page.once('dialog', (dialog) => dialog.dismiss());
         await button(page, 'Play again').click();

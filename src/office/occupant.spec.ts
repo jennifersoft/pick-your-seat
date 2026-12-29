@@ -175,6 +175,24 @@ it.each([6, 12])('좌석 ID %i에서 13명의 당첨 동작은 발을 고정하�
     expect(reactions.size).toBe(NAMES.length);
 });
 
+it('13명이 각 좌석으로 걸어갈 때 코너에서도 양 발목이 교차하지 않는다', () => {
+    const actors = NAMES.map((name) => createOccupant(new Scene(), name));
+    for (const seat of seats) {
+        const { sample, approachMs } = createWalk(seat);
+        for (const actor of actors) {
+            let minWidth = Infinity;
+            for (let ms = 0; ms < approachMs; ms += 1000 / 30) {
+                actor.pose(sample(ms), seat.id, ms);
+                // Compare ankles across the body, independent of the heading in the office.
+                const left = actor.root.worldToLocal(joint(actor, 'ShoeL'));
+                const right = actor.root.worldToLocal(joint(actor, 'ShoeR'));
+                minWidth = Math.min(minWidth, right.x - left.x);
+            }
+            expect(minWidth, `${actor.mesh.name}, seat ID ${seat.id}`).toBeGreaterThan(0);
+        }
+    }
+});
+
 it('코너에서도 지지하는 발은 미끄러지지 않고 옆걸음 중 한 발은 바닥에 닿는다', () => {
     const actor = createOccupant(new Scene(), 'potato');
     for (const seat of seats) {

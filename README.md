@@ -4,7 +4,7 @@
 
 [한국어로 시작](https://jennifersoft.github.io/pick-your-seat/?lang=ko) · [Play in English](https://jennifersoft.github.io/pick-your-seat/?lang=en) · [Explore the 3D office](https://jennifersoft.github.io/pick-your-seat/?lang=en#office)
 
-Select a member to draw a random seat. Refreshing the same tab resumes your game if session storage is available. Once all 13 members have a seat, choose **View results** to preview, download or print the chart in either language.
+Select a member to draw a random seat. Refreshing the same tab resumes your game if session storage is available. Once all 13 members have a seat, choose **View results** to preview, download or print the chart in the game's language.
 
 ## 언어 선택
 
@@ -30,8 +30,8 @@ Vite가 출력한 주소에서 `/pick-your-seat/` 경로를 엽니다.
 1. **시작하기**를 누르고 오른쪽 목록에서 입장할 멤버를 선택합니다. 휴대폰에서는 목록이 사무실 아래에 표시됩니다.
 2. 선택 순간에 빈자리 중 한 곳을 뽑습니다. 13명은 각자의 옷과 머리 모양을 살린 3D 캐릭터로 등장합니다. 멤버가 통로를 따라 걷는 동안 **자리 뽑는 중** 패널에서는 같은 캐릭터가 손을 흔듭니다. 의자 앞에서 몸을 돌려 앉으면 패널의 캐릭터도 인사를 마칩니다. **이동 건너뛰기**를 눌러도 결과는 같습니다.
 3. 노란 이름표로 자리를 확인한 뒤 카드를 누릅니다. 사무실에 앉은 캐릭터와 패널의 캐릭터가 1.8초 동안 함께 기뻐합니다. 동작이 끝나기 전에도 **다음 멤버**를 선택할 수 있습니다. 이동 중이 아닐 때 **입체**와 **평면**을 전환하고 드래그와 확대·축소로 배치를 볼 수 있습니다.
-4. 마지막 카드를 확인한 후 **결과 보기**를 누릅니다. **공유용** 또는 **입구 안내용**을 고른 뒤 좌석표 언어를 선택하세요. 게임 언어와 배정은 그대로 유지됩니다.
-5. 좌석표 이미지나 **미리보기**를 누르면 전체 화면에서 확대해 볼 수 있습니다. 휴대폰 세로 화면에서는 번호순 명단도 표시됩니다. **이미지 내려받기**를 누르면 게임 시작 연도가 붙은 PNG가 저장됩니다. 게임 언어와 다른 언어로 저장하면 연도 앞에 `-en` 또는 `-ko`가 붙습니다.
+4. 마지막 카드를 확인한 후 **결과 보기**를 누르고 **공유용** 또는 **입구 안내용**을 고릅니다. 두 좌석표 모두 시작 화면에서 선택한 언어로 표시됩니다.
+5. 좌석표 이미지나 **미리보기**를 누르면 전체 화면에서 확대해 볼 수 있습니다. 휴대폰 세로 화면에서는 번호순 명단도 표시됩니다. **이미지 내려받기**를 누르면 게임 시작 연도가 붙은 PNG가 저장됩니다.
 
 마지막 카드를 확인하면 개인 당첨 동작에 이어 사무실 전체가 보이고 13명이 함께 손을 흔듭니다. **결과 보기**를 바로 누르면 단체 인사가 곧바로 시작됩니다. 동작 줄이기를 켜거나 완료된 게임을 다시 열면 인사를 생략합니다.
 

@@ -3,8 +3,6 @@ import type { Locale } from '@/i18n';
 const ko = {
     heading: '모두 자리를 찾으셨네요.',
     viewLabel: '좌석 배치도 종류',
-    language: '좌석표 언어',
-    languages: { ko: '한국어', en: '영어' },
     formats: {
         shared: { label: '공유용', hint: '출입문 위쪽 · 872 × 672 px' },
         entrance: { label: '입구 안내용', hint: '출입문 아래쪽 · A4 가로' }
@@ -36,8 +34,6 @@ export const chartMessages = {
     en: {
         heading: 'Everyone has a seat!',
         viewLabel: 'Seating chart type',
-        language: 'Chart language',
-        languages: { ko: 'Korean', en: 'English' },
         formats: {
             shared: { label: 'For sharing', hint: 'Entrance at the top · 872 × 672 px' },
             entrance: { label: 'Entrance sign', hint: 'Entrance at the bottom · A4 landscape' }

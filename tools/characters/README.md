@@ -7,6 +7,7 @@
 - 몸, 얼굴, 손, 신발의 형태는 `sculpt.py`, 머리와 안경은 `heads.py`, 옷과 색상은 `clothes.py`에서 정합니다.
 - `build.py`는 [제니퍼 로고](https://jennifersoft.com/ko/wp-content/themes/jennifer2019/images/common/jennifer-logo-gnb-white.svg)의 로컬 SVG를 옷 표면에 맞춘 뒤 캐릭터와 함께 내보냅니다.
 - `routes.mjs`가 [게임 이동 경로](../../src/office/walk.ts)를 초당 30회 샘플링하고 각 발을 디딜 위치를 계산합니다. `motion.py`는 그에 맞춰 무게 이동, 시선, 옆걸음과 착석 동작을 기록합니다. 경로나 의자 위치가 바뀌면 모델을 다시 생성하세요.
+- 코너에서는 디딘 발을 바닥에 고정하고, 들린 발은 몸이 도는 방향을 따라 곡선으로 옮깁니다. 의자 앞에서 옆걸음을 시작하기 직전에도 두 발이 엇갈리지 않도록 디딜 위치를 조정합니다. [보행 테스트](../../src/office/occupant.spec.ts)는 압축한 모델로 13명과 13개 경로를 모두 조합해 양 발목의 좌우 순서를 확인합니다.
 - Blender의 `Seat00`부터 `Seat12`는 [좌석 배열](../../src/office/layout.ts)의 인덱스를 따릅니다. 예를 들어 화면의 5번 자리는 `Seat10`, 프린터 앞 7번 자리는 `Seat12`입니다.
 - `gait.py`의 `Gait_멤버명`은 두 걸음마다 반복하는 개인별 동작입니다. 첫 프레임을 기준 자세로 두고 게임에서 발을 디디는 박자에 맞춰 기본 경로에 더합니다. 모든 멤버의 직선 이동 속도는 [walk.ts](../../src/office/walk.ts)의 `walkingSpeed`로 통일합니다. 이동 시간은 경로 길이와 회전 구간에 따라 달라집니다. 속도를 변경하면 발을 디디는 시점도 바뀌므로 모델을 다시 생성하세요.
 - `greetings.py`의 `Greet_멤버명`은 멤버 패널에서 3.6초마다 반복하는 인사입니다.

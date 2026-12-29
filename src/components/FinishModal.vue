@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { playSound } from '@/audio';
-import { locale, messages, type Locale } from '@/i18n';
+import { locale, messages } from '@/i18n';
 import { chartMessages } from '@/i18n/charts';
 import { createSeatChart, type ChartView } from '@/office/seatChart';
 import { useSceneStore } from '@/stores/scene';
@@ -15,19 +15,15 @@ const basenames = {
     entrance: 'jennifer-rnd-seats-entrance'
 };
 const view = ref<ChartView>('shared');
-const language = ref<Locale>(locale.value);
 const previewOpen = ref(false);
 const charts = ref<Partial<Record<ChartView, string>>>({});
 const chart = computed(() => charts.value[view.value]);
-const filename = computed(() => {
-    const suffix = language.value === locale.value ? '' : `-${language.value}`;
-    return `${basenames[view.value]}${suffix}-${store.playYear}.png`;
-});
+const filename = computed(() => `${basenames[view.value]}-${store.playYear}.png`);
 function prepareChart(next: ChartView) {
     view.value = next;
     if (charts.value[next]) return;
     try {
-        charts.value[next] = createSeatChart(store.seats, next, language.value);
+        charts.value[next] = createSeatChart(store.seats, next, locale.value);
     } catch (cause) {
         console.error(copy.value.error, cause);
     }
@@ -37,7 +33,7 @@ function refreshCharts() {
     charts.value = {};
     prepareChart(view.value);
 }
-watch(language, refreshCharts, { immediate: true });
+watch(locale, refreshCharts, { immediate: true });
 
 // A restored result may be drawn before the first frame has loaded the chart font.
 onMounted(async () => {
@@ -105,17 +101,8 @@ onUnmounted(() => sound.pause());
                 {{ format.label }}
             </button>
         </div>
-        <div class="options">
-            <label>
-                <span>{{ copy.language }}</span>
-                <select v-model="language" :aria-label="copy.language">
-                    <option v-for="(name, key) in copy.languages" :key="key" :value="key">
-                        {{ name }}
-                    </option>
-                </select>
-            </label>
+        <template v-if="chart">
             <button
-                v-if="chart"
                 class="preview"
                 :aria-label="copy.open"
                 aria-haspopup="dialog"
@@ -127,8 +114,6 @@ onUnmounted(() => sound.pause());
                 </svg>
                 <span>{{ copy.open }}</span>
             </button>
-        </div>
-        <template v-if="chart">
             <p class="hint" aria-live="polite">{{ copy.formats[view].hint }}</p>
             <div class="actions">
                 <a class="primary" :href="chart" :download="filename">{{ copy.download }}</a>
@@ -212,7 +197,7 @@ onUnmounted(() => sound.pause());
     background: #ffffff13;
 }
 .views button:focus-visible,
-.options :focus-visible {
+.preview:focus-visible {
     outline: 2px solid #ffcb6c;
     outline-offset: -2px;
 }
@@ -221,37 +206,12 @@ onUnmounted(() => sound.pause());
     font-size: 13px;
     line-height: 1.4;
 }
-.options {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 12px;
-    width: 100%;
-    font-size: 14px;
-}
-label {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
-    color: #e1e2db;
-}
-select,
 .preview {
-    cursor: pointer;
     color: #fffefa;
     font: inherit;
+    font-size: 14px;
     font-weight: 500;
-    border-radius: 20px;
-    border: 1px solid #ffffff47;
-    background: #232522;
     min-height: 38px;
-}
-select {
-    padding-inline: 12px;
-    color-scheme: dark;
-}
-.preview {
     width: min(100%, 42cqh);
     aspect-ratio: 872 / 672;
     display: flex;
@@ -366,15 +326,8 @@ p {
     .finish {
         gap: 8px;
     }
-    .options {
-        gap: 8px;
-        flex-direction: row;
-    }
-    label,
     .preview {
-        flex: 1;
-    }
-    .preview {
+        width: 100%;
         aspect-ratio: auto;
         border-radius: 20px;
         border: 1px solid #ffffff47;
@@ -389,11 +342,6 @@ p {
         width: 18px;
         height: 18px;
     }
-    select {
-        width: 100%;
-        padding-inline: 8px;
-    }
-    label span,
     .preview img {
         display: none;
     }
@@ -417,15 +365,9 @@ p {
         display: none;
     }
     .views button,
-    .options,
+    .preview,
     .hint {
         font-size: 12px;
-    }
-    .options {
-        gap: 4px;
-    }
-    select {
-        padding-inline: 4px;
     }
 }
 @container (max-height: 315px) {

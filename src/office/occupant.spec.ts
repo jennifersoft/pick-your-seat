@@ -118,6 +118,19 @@ it('같은 경로와 보폭에서도 13명의 걸음걸이와 인사 동작이 �
     expect(greetings.size).toBe(NAMES.length);
 });
 
+it('13명 모두 패널에서 손을 흔드는 동안 오른손 엄지와 검지가 몸 쪽을 향한다', () => {
+    for (const name of NAMES) {
+        const actor = createOccupant(new Scene(), name);
+        for (let frame = 0; frame < 3.6 * 30; frame++) {
+            actor.greet(true, frame / 30);
+            // The portrait camera faces +Z. Screen right (toward the face) is world -X.
+            const little = joint(actor, 'Little').x;
+            expect(joint(actor, 'Thumb').x, name).toBeLessThan(little);
+            expect(joint(actor, 'Index').x, name).toBeLessThan(little);
+        }
+    }
+});
+
 it('13명 모두 서로 다른 당첨 동작을 한 번만 재생하고 마지막 자세를 유지한다', () => {
     const reactions = new Set<string>();
     for (const name of NAMES) {

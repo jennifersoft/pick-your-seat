@@ -65,7 +65,8 @@ def greet(name, t, joints, P, N):
             angle = (-0.30 if name == 'potato' else -0.16) + swing
             wrist = elbow + Vector((0.217 * sin(angle), -0.078, 0.217 * cos(angle)))
             follow = 0.53 * style.arc * energy * sin(phase - 0.46)
-            hand = rotate(0.08 + 0.08 * rest, angle + follow) @ rotate(pi, 0, pi / 2)
+            # Turn the right palm toward the viewer (-Y), with the thumb toward the face (+X).
+            hand = rotate(0.08 + 0.08 * rest, angle + follow) @ rotate(pi, 0, -pi / 2)
         else:
             elbow, wrist = chest @ E, chest @ W
             hand = chest.to_3x3().to_4x4()

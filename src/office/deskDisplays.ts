@@ -1,16 +1,8 @@
-import {
-    DataTexture,
-    LinearFilter,
-    LinearMipmapLinearFilter,
-    MeshBasicMaterial,
-    SRGBColorSpace,
-    Vector3,
-    type Group
-} from 'three';
+import { Vector3, type Group } from 'three';
+import type { Screen } from './monitorArt';
 import { black, frame, group, steel, white, type Kit } from './model';
 
-export interface DeskDisplays {
-    monitors: 1 | 2;
+export type DeskDisplays = {
     stand:
         | 'silver'
         | 'black'
@@ -23,41 +15,8 @@ export interface DeskDisplays {
         | 'asymmetric'
         | 'left-shelf'
         | 'white-risers';
-    display: 'off' | 'dark' | 'light' | 'mountain' | 'light-code';
     webcam?: boolean;
-}
-
-// A tiny original alpine wallpaper shared between the two lock screens.
-function mountains() {
-    const width = 192,
-        height = 108;
-    const pixels = new Uint8Array(width * height * 4);
-    for (let col = 0; col < width; col++) {
-        const x = col / width;
-        const rocks = Math.sin(91 * x) * 0.018 + Math.sin(154 * x) * 0.01;
-        const ridge = 0.77 - Math.abs(x - 0.58) * 1.18 + rocks + 0.057 * Math.cos(37 * x);
-        for (let row = 0; row < height; row++) {
-            const y = row / height;
-            let rgb = [227 - 125 * y, 223 - 92 * y, 239 - 53 * y];
-            if (y < 0.47 + 0.087 * Math.sin(18 * x) + rocks) rgb = [133, 147, 183];
-            if (y < ridge) {
-                const sun = x < 0.58 + 0.11 * (0.72 - y) + rocks;
-                if (y > 0.56 + 0.052 * Math.sin(48 * x) + rocks)
-                    rgb = sun ? [247, 244, 249] : [177, 192, 221];
-                else rgb = sun ? [88, 105, 146] : [58, 67, 100];
-            }
-            if (y < 0.15 + 0.14 * Math.abs(2 * x - 1) + rocks) rgb = [38, 51, 75];
-            pixels.set([...rgb, 255], (row * width + col) * 4);
-        }
-    }
-    const map = new DataTexture(pixels, width, height);
-    map.colorSpace = SRGBColorSpace;
-    map.generateMipmaps = true;
-    map.minFilter = LinearMipmapLinearFilter;
-    map.magFilter = LinearFilter;
-    map.needsUpdate = true;
-    return new MeshBasicMaterial({ map });
-}
+} & ({ monitors: 1; apps: [Screen] } | { monitors: 2; apps: [Screen, Screen] });
 
 // The elbow folds out behind the floating screen, leaving room for the laptop.
 function monitorArm(kit: Kit, p: Group, height: number) {
@@ -138,8 +97,7 @@ function riser(kit: Kit, p: Group, stand: DeskDisplays['stand']) {
 
 export function deskDisplays(kit: Kit, surface: Group, screens: DeskDisplays) {
     const { box, cylinder, panel, cable, contact } = kit;
-    const { stand, monitors, display, webcam } = screens;
-    const mountain = display === 'mountain' ? mountains() : undefined;
+    const { stand, monitors, apps, webcam } = screens;
     for (let i = 0; i < monitors; i++) {
         const imac = stand === 'imac' && i === 0;
         const small = stand === 'asymmetric' && i === 1;
@@ -185,11 +143,9 @@ export function deskDisplays(kit: Kit, surface: Group, screens: DeskDisplays) {
             0.005
         );
         const screenHeight = height - chin - 0.017;
-        const active = !small && display !== 'off';
-        const light = display === 'light' || (display === 'light-code' && i === 0);
         panel(
             p,
-            active ? (mountain ?? (light ? kit.lightDisplay : kit.monitorDisplay)) : 0x131822,
+            kit.monitorDisplay(apps[i]!),
             0,
             center + chin / 2,
             0.022,

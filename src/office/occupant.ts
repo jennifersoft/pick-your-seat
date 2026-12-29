@@ -88,6 +88,8 @@ export async function parseCharacters(buffer: ArrayBuffer) {
     const stretch = pair('Stretch');
     const shoulders = pair('ShoulderRoll');
     const welcome = pair('Welcome');
+    const frontWave = clip('Finale');
+    const turnWave = pair('FinaleTurn');
 
     function routineFor(name: MemberName) {
         const { input, screens } = deskProfiles[name];
@@ -236,13 +238,18 @@ export async function parseCharacters(buffer: ArrayBuffer) {
             return elapsedMs < clip.duration * 1000;
         }
 
-        function lookAtWalker(seatId: number, { target, progress }: Reaction) {
+        function lookAtGuest(seatId: number, { target, progress, seated }: Reaction) {
             const { chair, facing } = seats[seatId]!;
-            const dx = (target.x - chair[0]) * facing;
+            // Chairs in a row are exactly aligned. Look around the monitor on
+            // the open aisle side, even for a neighbor directly behind us.
+            const offset = seated && target.x === chair[0] ? -Math.sign(chair[0]) * 0.74 : 0;
+            const dx = (target.x + offset - chair[0]) * facing;
             const dz = (target.z - chair[1]) * facing;
             const yaw = MathUtils.clamp(Math.atan2(dx, Math.max(0, dz)), -1.08, 1.08);
-            // Eye level rises about 26 cm from sitting to standing.
-            const pitch = Math.min(0.2, Math.atan2(0.26, Math.hypot(dx, dz)));
+            // Nod once at seated eye level. A walking guest is about 26 cm taller.
+            const pitch = seated
+                ? 0.05 - 0.2 * Math.sin(Math.PI * MathUtils.smoothstep(progress, 0.24, 0.69)) ** 2
+                : Math.min(0.2, Math.atan2(0.26, Math.hypot(dx, dz)));
             const weight =
                 MathUtils.smoothstep(progress, 0, 0.24) *
                 (1 - MathUtils.smoothstep(progress, 0.65, 1));
@@ -255,6 +262,13 @@ export async function parseCharacters(buffer: ArrayBuffer) {
         }
 
         let active = false;
+        function finale(seatId: number, seconds: number) {
+            const turn = seatId === 12 ? turnWave.high : turnWave.normal;
+            const clip = seats[seatId]!.facing === 1 ? frontWave : turn;
+            sample(clip, Math.max(0, seconds));
+            return seconds < clip.duration;
+        }
+
         function celebrate(seatId: number, seconds: number) {
             const clip = seatId === 12 ? seated.high : seated.normal;
             sample(clip, Math.max(0, seconds));
@@ -292,7 +306,7 @@ export async function parseCharacters(buffer: ArrayBuffer) {
                           }
                         : undefined;
                 sample(seatId === 12 ? base.high : base.normal, seconds, undefined, overlay);
-                if (reaction) lookAtWalker(seatId, reaction);
+                if (reaction) lookAtGuest(seatId, reaction);
                 active = true;
                 return true;
             }
@@ -324,6 +338,7 @@ export async function parseCharacters(buffer: ArrayBuffer) {
             greet,
             confirm,
             celebrate,
+            finale,
             atDesk,
             work
         };

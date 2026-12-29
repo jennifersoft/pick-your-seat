@@ -1,4 +1,5 @@
 import { dividerX, fixedWalls, partitions, room, seats } from './layout';
+import { paintScreen, type Screen } from './monitorArt';
 import { CanvasTexture, SRGBColorSpace } from 'three';
 
 export function painted(
@@ -258,26 +259,6 @@ export function plaster() {
     });
 }
 
-// A few abstract editor panes give the lit screens depth without showing any real content.
-export function desktop(light = false) {
-    return painted(512, 300, (ctx) => {
-        ctx.fillStyle = light ? '#dbe8ff' : '#1b2636';
-        ctx.fillRect(0, 0, 512, 300);
-        ctx.fillStyle = '#354159';
-        ctx.fillRect(0, 0, 512, 14);
-        ctx.fillStyle = light ? '#c2d7fa' : '#242f45';
-        ctx.fillRect(4, 18, 96, 278);
-        ctx.fillStyle = '#e1e7f6';
-        ctx.fillRect(346, 19, 162, 277);
-        for (let i = 0; i < 19; i++) {
-            ctx.fillStyle = '#637289';
-            ctx.fillRect(12, 27 + i * 13, 33 + ((i * 7) % 41), 4);
-            ctx.fillStyle = light
-                ? '#a4bfec'
-                : ['#adbdcd', '#92c3a4', '#a48cbf', '#ccac86'][i % 4]!;
-            ctx.fillRect(118 + (i % 4) * 13, 30 + i * 14, 50 + ((i * 47) % 119), 4);
-            ctx.fillStyle = '#98a7bf';
-            ctx.fillRect(360, 34 + i * 13, 37 + ((i * 17) % 93), 3);
-        }
-    });
+export function desktop(app: Screen) {
+    return painted(256, 144, (ctx) => paintScreen(ctx, app));
 }

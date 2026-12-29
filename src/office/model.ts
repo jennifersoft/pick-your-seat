@@ -19,6 +19,7 @@ import {
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { oak, softShadow, windowView, desktop, beamGrain, plaster } from './surfaces';
+import type { Screen } from './monitorArt';
 import type { Lighting } from './lighting';
 
 type Finish = Material | number;
@@ -47,8 +48,19 @@ export function createKit(lighting?: Lighting) {
     const deskTop = new MeshStandardMaterial({ color: 0xf5f6fa, roughness: 0.57 });
     lighting?.apply(oakTop, 'desks');
     lighting?.apply(deskTop, 'desks');
-    const monitorDisplay = new MeshBasicMaterial({ map: desktop() });
-    const lightDisplay = new MeshBasicMaterial({ map: desktop(true) });
+
+    // Reuse a small set of static screens across the game, including the laptops.
+    const displays = new Map<Screen, MeshBasicMaterial>();
+    function monitorDisplay(app: Screen) {
+        let display = displays.get(app);
+        if (!display) {
+            display = new MeshBasicMaterial({ map: desktop(app) });
+            display.name = app;
+            displays.set(app, display);
+        }
+        return display;
+    }
+
     const post = new MeshStandardMaterial({ map: beamGrain(false), color: 0xf1eded });
     const beam = new MeshStandardMaterial({ map: beamGrain(true), color: 0xf1eded });
     const plasterFinish = new MeshStandardMaterial({ map: plaster() });
@@ -89,7 +101,6 @@ export function createKit(lighting?: Lighting) {
         beam,
         post,
         monitorDisplay,
-        lightDisplay,
         oakTop,
         windowGlass,
         glass

@@ -38,6 +38,7 @@ onMounted(async () => {
             office,
             {
                 seats: seats.value,
+                onFinale: () => (view.value = 'overview'),
                 pendingSeat: store.cardOrNull ? goingSeatIndex.value : undefined
             }
         );
@@ -72,11 +73,16 @@ function playCelebration(start: number | null) {
 watch(celebrationStart, playCelebration);
 watch(playerStep, (step) => {
     if (step === MemberStep.Ready) {
-        viewer?.endCelebration();
-        if (finished.value) viewer?.finishGame();
-        switchTo(view.value);
+        if (finished.value) viewer?.finishGame(true);
+        else {
+            viewer?.endCelebration();
+            switchTo(view.value);
+        }
     } else if (step === MemberStep.Finding) startWalk();
     else if (step === MemberStep.Found) viewer?.finishWalk();
+});
+defineExpose({
+    groupPhoto: () => (store.playYear === null ? undefined : viewer?.groupPhoto(store.playYear))
 });
 </script>
 
@@ -149,6 +155,14 @@ canvas {
 }
 canvas:active {
     cursor: grabbing;
+}
+canvas[data-finale] + div {
+    opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+    canvas + div {
+        transition: opacity 180ms;
+    }
 }
 .pin {
     position: absolute;

@@ -1,4 +1,4 @@
-import { Box3, Group, InstancedMesh, Texture, Vector3 } from 'three';
+import { Box3, Group, InstancedMesh, MeshBasicMaterial, Texture, Vector3 } from 'three';
 import { expect, it, vi } from 'vitest';
 import { NAMES } from '@/components/types';
 import { createKit } from './model';
@@ -46,6 +46,34 @@ it('외장 모니터 수와 개인 장비가 멤버를 따라가며 노트북은
         pointer: 'middle-pad'
     });
     expect(deskProfiles.aiden.floor).toBe('dog');
+});
+
+it('멤버별 모니터와 열린 노트북에 서로 다른 화면을 배치하고 같은 앱은 텍스처를 공유한다', () => {
+    const kit = createKit();
+    const workspaces = new Set<string>();
+    const displays = new Set<MeshBasicMaterial>();
+    for (const name of NAMES) {
+        const profile = deskProfiles[name];
+        const apps = [...profile.screens.apps];
+        workspaces.add(apps.join('/'));
+        if (profile.laptopApp) apps.push(profile.laptopApp);
+        expect(new Set(apps).size, name).toBe(apps.length);
+
+        const screens = [];
+        for (const mesh of createDeskSetup(kit, name).children) {
+            if (!(mesh instanceof InstancedMesh)) continue;
+            const display = mesh.material;
+            if (display instanceof MeshBasicMaterial && display.name) {
+                expect(display.map).toBeInstanceOf(Texture);
+                expect(mesh.count).toBe(1);
+                displays.add(display);
+                screens.push(display.name);
+            }
+        }
+        expect(screens, name).toEqual(apps);
+    }
+    expect(workspaces.size).toBe(NAMES.length);
+    expect(displays.size).toBe(new Set([...displays].map((display) => display.name)).size);
 });
 
 it('양쪽 벽과 프린터 앞 모두 바닥 소품을 통로와 의자를 피해 서랍 옆에 배치한다', () => {

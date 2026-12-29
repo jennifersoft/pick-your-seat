@@ -1,12 +1,13 @@
-import type { Vector3 } from 'three';
+import { Box3, Ray, Vector3 } from 'three';
 import { NAMES, type MemberName } from '@/components/types';
-import { seats } from './layout';
+import { dividerX, fixedWalls, partitions, seats, type Seat } from './layout';
 import type { createWalk } from './walk';
 
 export interface Reaction {
     wave: boolean;
     progress: number;
     target: Vector3;
+    seated?: boolean;
 }
 
 interface Cue {
@@ -14,6 +15,54 @@ interface Cue {
     start: number;
     duration: number;
     wave: boolean;
+    seated?: boolean;
+}
+
+// The screens between pairs of desks are glass at eye level. Only the solid
+// walls along the aisles and around the printer desk block a seated greeting.
+const walls = [
+    ...fixedWalls,
+    ...[-1, 1].flatMap((side) =>
+        partitions(side).map(([a, b]) => [dividerX * side, (a + b) / 2, 0.083, b - a] as const)
+    )
+].map(([x, z, w, d]) =>
+    new Box3().setFromCenterAndSize(new Vector3(x, 0, z), new Vector3(w, 2, d))
+);
+
+export function planNeighbors(seat: Seat, occupied: readonly (MemberName | null)[]) {
+    const [x, z] = seat.chair;
+    const target = new Vector3(x, 0, z);
+    const ray = new Ray();
+    const hit = new Vector3();
+    const nearby = seats.flatMap(({ id, chair, facing }) => {
+        if (id === seat.id || !occupied[id]) return [];
+        const dx = x - chair[0];
+        const dz = z - chair[1];
+        const distance = Math.hypot(dx, dz);
+        // Include adjacent chairs in the same bank and the open side of the
+        // printer desk across the aisle. Never skip an empty desk in between.
+        if (distance > (dx === 0 ? 3 : 4.15)) return [];
+        ray.origin.set(chair[0], 0, chair[1]);
+        ray.direction.set(dx, 0, dz).normalize();
+        if (
+            walls.some(
+                (wall) => ray.intersectBox(wall, hit) && ray.origin.distanceTo(hit) < distance
+            )
+        )
+            return [];
+        return [{ id, distance, canWave: ray.direction.z * facing > -0.3 }];
+    });
+    if (!nearby.length) return;
+    const closest = nearby.sort((a, b) => a.distance - b.distance).slice(0, 2);
+    const waving = closest.find((neighbor) => neighbor.canWave);
+    const cues = closest.map((neighbor, i) => ({
+        seatId: neighbor.id,
+        start: 180 * i,
+        duration: neighbor === waving ? 1550 : 1260,
+        wave: neighbor === waving,
+        seated: true
+    }));
+    return { cues, target, duration: Math.max(...cues.map((cue) => cue.start + cue.duration)) };
 }
 
 // Pick once per entrance, using the walk clock. Restoring WebGL or skipping
@@ -71,5 +120,6 @@ export function reactionAt(
     const cue = plan.find((cue) => cue.seatId === seatId);
     if (!cue) return;
     const progress = (elapsed - cue.start) / cue.duration;
-    if (progress > 0 && progress < 1) return { wave: cue.wave, progress, target };
+    if (progress > 0 && progress < 1)
+        return { wave: cue.wave, progress, target, seated: cue.seated };
 }

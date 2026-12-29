@@ -7,7 +7,7 @@ import MemberList from './MemberList.vue';
 import MemberAction from './MemberAction.vue';
 import FinishModal from './FinishModal.vue';
 
-defineProps<{ disabled: boolean }>();
+defineProps<{ disabled: boolean; capture: () => HTMLCanvasElement | undefined }>();
 const store = useSceneStore();
 const seated = computed(() => store.seats.filter(Boolean).length);
 const ready = computed(() => store.playerStep === MemberStep.Ready);
@@ -46,7 +46,7 @@ watch(
             </div>
             <progress :aria-label="messages.seated" :value="seated" :max="NAMES.length" />
         </header>
-        <FinishModal v-if="ready && store.seatsFull" />
+        <FinishModal v-if="ready && store.seatsFull" :disabled="disabled" :capture="capture" />
         <MemberList v-else-if="ready" :disabled="disabled" />
         <MemberAction v-show="!ready" :disabled="disabled" />
     </aside>

@@ -7,6 +7,7 @@ import { deskProfiles } from './deskProfiles';
 import { inputTargets, seats } from './layout';
 import { parseCharacters, type Cast, type Occupant } from './occupant';
 import { createWalk } from './walk';
+import { planNeighbors, reactionAt } from './welcome';
 
 let createOccupant: Cast;
 beforeAll(async () => {
@@ -256,6 +257,39 @@ it('마주 보는 좌석과 높은 책상에서 지나가는 멤버를 따라보
     }
 });
 
+it('새 이웃을 향해 고개를 끄덕이고 등 뒤라면 통로 쪽으로만 돌아본 뒤 업무 자세를 되찾는다', () => {
+    for (const guest of seats) {
+        const { target, cues } = planNeighbors(guest, NAMES)!;
+        for (const { seatId, start, duration, wave } of cues) {
+            const seat = seats[seatId]!;
+            const walk = createWalk(seat);
+            const actor = createOccupant(new Scene(), NAMES[seatId]!);
+            actor.sit(walk.sample(walk.duration), seatId);
+            const head = actor.mesh.skeleton.getBoneByName('Head')!;
+            const rest = head.getWorldDirection(new Vector3());
+            const look = (progress: number) => {
+                actor.work(
+                    seatId,
+                    0,
+                    reactionAt(cues, seatId, start + progress * duration, target)
+                );
+                return head.getWorldDirection(new Vector3());
+            };
+            const glance = look(0.25);
+            const nod = look(0.46);
+            expect(nod.y).toBeLessThan(glance.y - 0.12);
+            expect(look(0.65).y).toBeGreaterThan(nod.y + 0.12);
+            const behind = (target.z - seat.chair[1]) * seat.facing < 0;
+            const aisle = Math.sign(target.x - seat.chair[0]) || -Math.sign(seat.chair[0]);
+            expect(nod.x * aisle).toBeGreaterThan(behind ? 0.7 : 0.15);
+            expect(nod.z * seat.facing).toBeGreaterThan(0.36);
+            if (wave) expect(joint(actor, 'HandR').y).toBeGreaterThan(1.1);
+            actor.work(seatId, 0);
+            expect(head.getWorldDirection(new Vector3()).distanceTo(rest)).toBeLessThan(0.005);
+        }
+    }
+});
+
 it.each([0, 6, 12])('좌석 ID %i에서 분리형 키보드와 포인팅 장치에 손을 맞춘다', (id) => {
     const seat = seats[id]!;
     const route = createWalk(seat);
@@ -366,4 +400,40 @@ it('복구 후 1분 뒤에도 각자 화면을 확인하고 키보드가 있는 
         expect(head.quaternion.clone().normalize().angleTo(resting)).toBeLessThan(0.005);
     }
     expect(rhythms.size).toBe(NAMES.length);
+});
+
+it('엔딩에서 13명 모두 착석한 채 전체 시점 카메라를 보며 손을 흔들고 책상으로 돌아온다', () => {
+    const camera = new Vector3(1, 1, 1).normalize();
+    const across = new Vector3(1, 0, -1).normalize();
+    for (const seat of seats) {
+        const { id, facing } = seat;
+        const actor = createOccupant(new Scene(), NAMES[id]!);
+        const route = createWalk(seat);
+        actor.sit(route.sample(route.duration), id);
+        const head = actor.mesh.skeleton.getBoneByName('Head')!;
+        const gaze = () => head.getWorldDirection(new Vector3());
+        const initial = gaze();
+        const hand = facing === 1 ? 'HandL' : 'HandR';
+        const rest = joint(actor, hand);
+        const anchors = ['Pelvis', 'ShoeL', 'ShoeR', facing === 1 ? 'HandR' : 'HandL'];
+        const fixed = anchors.map((key) => joint(actor, key));
+
+        function wave(seconds: number) {
+            expect(actor.finale(id, seconds)).toBe(seconds < 2.6);
+            anchors.forEach((key, i) => {
+                expect(joint(actor, key).distanceTo(fixed[i]!)).toBeLessThan(0.005);
+            });
+            return joint(actor, hand);
+        }
+
+        expect(wave(0).distanceTo(rest)).toBeLessThan(0.005);
+        const inward = wave(1.05);
+        const photo = wave(1.3);
+        expect(gaze().dot(camera)).toBeGreaterThan(0.9);
+        expect(photo.y).toBeGreaterThan(1.25);
+        expect(photo.dot(across) - inward.dot(across)).toBeGreaterThan(0.08);
+        expect(photo.dot(across) - wave(1.55).dot(across)).toBeGreaterThan(0.08);
+        expect(wave(2.61).distanceTo(rest)).toBeLessThan(0.005);
+        expect(gaze().distanceTo(initial)).toBeLessThan(0.005);
+    }
 });

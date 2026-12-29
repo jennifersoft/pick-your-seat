@@ -8,9 +8,9 @@ import { laptopStand, placeAccessory } from './deskAccessories';
 
 export { createFloorSetup } from './deskFloor';
 
-type Laptop = NonNullable<(typeof deskProfiles)[MemberName]['laptop']>;
-
-function laptop(kit: Kit, surface: Group, kind: Laptop) {
+function laptop(kit: Kit, surface: Group, profile: (typeof deskProfiles)[MemberName]) {
+    const kind = profile.laptop;
+    if (!kind) return;
     const { box, contact, panel } = kit;
     const left = kind === 'open-left' || kind === 'closed-left';
     const open = kind === 'open-left' || kind === 'open-center';
@@ -68,7 +68,7 @@ function laptop(kit: Kit, surface: Group, kind: Laptop) {
     lid.rotation.x = left ? -0.615 : -0.342;
     box(lid, color, 0, 0.099, 0, 0.3, 0.202, 0.013, 0.006);
     panel(lid, black, 0, 0.1, 0.007, 0.296, 0.194);
-    panel(lid, left ? kit.monitorDisplay : kit.lightDisplay, 0, 0.101, 0.008, 0.285, 0.176);
+    panel(lid, kit.monitorDisplay(profile.laptopApp), 0, 0.101, 0.008, 0.285, 0.176);
 }
 
 export function createDeskSetup(kit: Kit, name: MemberName) {
@@ -77,7 +77,7 @@ export function createDeskSetup(kit: Kit, name: MemberName) {
     surface.name = name;
     deskDisplays(kit, surface, profile.screens);
     deskInputs(kit, surface, profile.input);
-    if (profile.laptop) laptop(kit, surface, profile.laptop);
+    laptop(kit, surface, profile);
     for (const [item, x, z, yaw] of profile.items) {
         const origin = group(surface, x, 0, z, yaw);
         origin.name = item;

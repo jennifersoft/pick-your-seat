@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onUnmounted, ref, watch } from 'vue';
+import { onUnmounted, ref, useTemplateRef, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { playSound } from '@/audio';
 import { messages } from '@/i18n';
@@ -11,6 +11,7 @@ import Office3D from '@/components/Office3D.vue';
 import SoundToggle from '@/components/SoundToggle.vue';
 
 const store = useSceneStore();
+const office = useTemplateRef('office');
 const { cardOrNull, currentPlayerNameOrNull, playerStep } = storeToRefs(store);
 const room = ref<'loading' | 'ready' | 'error' | 'reload'>('loading');
 
@@ -67,6 +68,7 @@ onUnmounted(() => {
             </div>
             <Office3D
                 v-else
+                ref="office"
                 @ready="room = 'ready'"
                 @unavailable="room = $event ? 'reload' : 'error'"
             />
@@ -74,7 +76,7 @@ onUnmounted(() => {
                 {{ messages.officeLoading }}
             </p>
         </div>
-        <MemberWrapper :disabled="room !== 'ready'" />
+        <MemberWrapper :disabled="room !== 'ready'" :capture="() => office?.groupPhoto()" />
     </main>
     <CardLayer v-if="cardOrNull" :card="cardOrNull" :delay="800" />
 </template>

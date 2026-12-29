@@ -75,6 +75,8 @@ test.describe('영문 브라우저', () => {
         }
         expect(titles.size).toBe(6);
         await expect(page.getByText('Everyone has a seat!')).toBeVisible();
+        await expect(page.locator('.game-board canvas')).not.toHaveAttribute('data-finale');
+        await expect(button(page, 'Save group photo')).toBeEnabled();
         await expect(page.locator('body')).not.toContainText(/[가-힣]/);
         const link = page.getByRole('link', { name: 'Download PNG' });
         for (const [label, suffix] of [

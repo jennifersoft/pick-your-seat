@@ -7,6 +7,7 @@ import { createSeatChart, type ChartView } from '@/office/seatChart';
 import { useSceneStore } from '@/stores/scene';
 import ChartPreview from './ChartPreview.vue';
 
+const props = defineProps<{ disabled: boolean; capture: () => HTMLCanvasElement | undefined }>();
 const store = useSceneStore();
 const copy = computed(() => chartMessages[locale.value]);
 const basenames = {
@@ -53,6 +54,33 @@ onMounted(async () => {
 
 function printChart() {
     window.print();
+}
+
+const saving = ref(false);
+const photoError = ref(false);
+async function savePhoto() {
+    saving.value = true;
+    photoError.value = false;
+    const year = store.playYear;
+    try {
+        const canvas = props.capture();
+        if (!canvas) throw new Error('Office unavailable');
+        const png = await new Promise<Blob | null>((resolve) =>
+            canvas.toBlob(resolve, 'image/png')
+        );
+        canvas.width = 0;
+        if (!png) throw new Error('PNG encoding failed');
+        const link = document.createElement('a');
+        link.download = `jennifer-rnd-group-${year}.png`;
+        link.href = URL.createObjectURL(png);
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    } catch (cause) {
+        photoError.value = true;
+        console.warn(copy.value.photoError, cause);
+    } finally {
+        saving.value = false;
+    }
 }
 
 function restart() {
@@ -125,7 +153,24 @@ onUnmounted(() => sound.pause());
             <p role="alert">{{ copy.error }}</p>
             <button class="primary" @click="prepareChart(view)">{{ messages.retry }}</button>
         </template>
-        <button class="secondary" @click="restart">{{ copy.restart }}</button>
+        <div class="extras">
+            <button
+                class="secondary photo"
+                :disabled="disabled || saving"
+                :aria-busy="saving"
+                @click="savePhoto"
+            >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                        d="M3 7h4l2-3h6l2 3h4a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"
+                    />
+                    <circle cx="12" cy="13" r="4" />
+                </svg>
+                {{ copy.photo }}
+            </button>
+            <button class="secondary" @click="restart">{{ copy.restart }}</button>
+        </div>
+        <p v-if="photoError" role="alert">{{ copy.photoError }}</p>
     </section>
 </template>
 
@@ -243,6 +288,35 @@ select {
     width: 100%;
     display: flex;
     gap: 8px;
+}
+.extras {
+    display: grid;
+    grid-template-columns: 1.25fr 1fr;
+    width: 100%;
+    gap: 8px;
+}
+.extras button.secondary {
+    font-size: 14px;
+    padding-inline: 3px;
+}
+.photo {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+.photo:disabled {
+    opacity: 0.55;
+}
+@container (max-width: 300px) {
+    .extras button.secondary {
+        font-size: 12px;
+    }
+}
+@container (max-width: 245px) {
+    .photo svg {
+        display: none;
+    }
 }
 .print {
     flex: none;

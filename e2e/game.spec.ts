@@ -247,7 +247,18 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 오프라인 좌
         });
     }
     await expect(page.getByText('모두 자리를 찾으셨네요.')).toBeVisible();
+    await expect(canvas).toHaveAttribute('data-finale', '13');
+    await expect(button('입체')).toHaveAttribute('aria-pressed', 'true');
+    const labels = page.locator('.game-board canvas + div');
+    await expect(labels).toHaveCSS('opacity', '0');
     await page.clock.fastForward(1000);
+    const waving = await canvas.screenshot();
+    await page.clock.fastForward(1000);
+    expect((await canvas.screenshot()).equals(waving)).toBe(false);
+    await page.clock.fastForward(1400);
+    await expect(canvas).not.toHaveAttribute('data-finale');
+    await expect(labels).toHaveCSS('opacity', '1');
+    await expect(canvas).toHaveAttribute('data-desks', desks.join(','));
     const finished = await canvas.screenshot();
     await page.clock.fastForward(3500);
     expect((await canvas.screenshot()).equals(finished)).toBe(true);
@@ -286,6 +297,26 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 오프라인 좌
             timeout: 15_000
         }
     );
+    await test.step('확대한 평면 시점을 유지하며 오프라인에서 사무실 단체사진 저장', async () => {
+        await button('평면').click();
+        await button('확대').click();
+        const photo = button('단체사진 저장');
+        await expect(photo).toBeInViewport({ ratio: 1 });
+        // The zoom control overlays the canvas. Leave its hover state before comparing.
+        await photo.hover();
+        const plan = await canvas.screenshot();
+        const pending = page.waitForEvent('download');
+        await photo.click();
+        const download = await pending;
+        expect(download.suggestedFilename()).toBe('jennifer-rnd-group-2026.png');
+        const png = await readFile(await download.path());
+        expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+        expect(png.readUInt32BE(16)).toBe(2400);
+        expect(png.readUInt32BE(20)).toBe(1800);
+        expect(png.length).toBeGreaterThan(500_000);
+        await expect(button('평면')).toHaveAttribute('aria-pressed', 'true');
+        expect((await canvas.screenshot()).equals(plan)).toBe(true);
+    });
     await page.context().setOffline(false);
     page.once('dialog', (dialog) => dialog.accept());
     await button('게임 다시하기').click();
@@ -516,4 +547,35 @@ test('캐릭터 파일 로드 실패 후 다시 시도하면 사무실과 패널
     await page.locator('[data-name="david"]').click();
     await checkCharacter(page, 'david');
     expect(requests).toBe(2);
+});
+
+test('옆자리 멤버가 착석하면 먼저 앉은 멤버가 인사하고 카드를 닫은 뒤 업무로 돌아간다', async ({
+    page
+}) => {
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const canvas = page.locator('.game-board canvas');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await pauseGameClock(page);
+    await page.goto('./');
+    await button('시작하기').click();
+    await drawFirstEmptySeat(page, 'david');
+    await button('이동 건너뛰기').click();
+    await expect(canvas).toHaveAttribute('data-desks', /^david,/);
+    await expect(canvas).not.toHaveAttribute('data-neighbors');
+    await page.clock.fastForward(1100);
+    await button('카드 확인').click();
+    await button('다음 멤버').click();
+
+    await drawFirstEmptySeat(page, 'potato');
+    await expect(canvas).not.toHaveAttribute('data-neighbors');
+    await button('이동 건너뛰기').click();
+    await expect(canvas).toHaveAttribute('data-desks', /^david,potato,/);
+    await expect(canvas).toHaveAttribute('data-neighbors', '0');
+    // Reading the card should not use up the greeting.
+    await page.clock.fastForward(3500);
+    await button('카드 확인').click();
+    await page.clock.fastForward(500);
+    await expect(canvas).toHaveAttribute('data-neighbors', '0');
+    await page.clock.fastForward(1500);
+    await expect(canvas).not.toHaveAttribute('data-neighbors');
 });

@@ -121,9 +121,13 @@ export function createDeskBatches(scene: Scene) {
     function update(pixelsPerUnit: number) {
         // Orthographic projection has a single screen scale across all seats.
         // A small dead band avoids oscillating between detail levels on pinch zoom.
-        const detail = near.visible ? pixelsPerUnit > 64 : pixelsPerUnit >= 72;
+        setDetail(near.visible ? pixelsPerUnit > 64 : pixelsPerUnit >= 72);
+    }
+    function setDetail(detail: boolean) {
+        const previous = near.visible;
         near.visible = detail;
         far.visible = !detail;
+        return previous;
     }
-    return { add, update };
+    return { add, update, setDetail };
 }

@@ -28,7 +28,8 @@ import { createChairs, loadChairs } from './chairs';
 import { loadCharacters, type Occupant } from './occupant';
 import { loadLighting } from './lighting';
 import { createWalk } from './walk';
-import { planWelcome, reactionAt } from './welcome';
+import { planNeighbors, planWelcome, reactionAt } from './welcome';
+import { renderGroupPhoto } from './groupPhoto';
 import type { MemberName } from '@/components/types';
 import { room, routeTo, seats, type Seat } from './layout';
 
@@ -64,7 +65,7 @@ export function createViewer(
     canvas: HTMLCanvasElement,
     pins: HTMLElement[],
     { createOccupant, lighting, chair }: Awaited<ReturnType<typeof loadOffice>>,
-    game?: { seats: readonly (MemberName | null)[]; pendingSeat?: number }
+    game?: { seats: readonly (MemberName | null)[]; pendingSeat?: number; onFinale: () => void }
 ) {
     const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
     renderer.shadowMap.enabled = true;
@@ -136,6 +137,14 @@ export function createViewer(
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const working = new Map<Occupant, { seatId: number; start: number | null }>();
     let celebration: { actor: Occupant; seatId: number; start: number } | undefined;
+    let neighbors:
+        | {
+              plan: NonNullable<ReturnType<typeof planNeighbors>>;
+              start: number;
+              resumed?: number;
+          }
+        | undefined;
+    let finaleStart: number | undefined;
     let lastBackgroundTick = -1;
     let finished = false;
     let preview: Occupant | undefined;
@@ -270,6 +279,25 @@ export function createViewer(
                 orbit.enabled = true;
             } else frame = requestAnimationFrame(draw);
         }
+        let deskChanged = false;
+        // Start the group wave after the winner's own animation, even if the
+        // player waits on the last confirmation screen before opening results.
+        if (celebration) {
+            const { actor, seatId, start } = celebration;
+            const playing = actor.celebrate(seatId, (now - start) / 1000);
+            chairs.follow(seatId, actor);
+            deskChanged = true;
+            if (!playing) {
+                endCelebration();
+                if (working.size === seats.length) finishGame(true);
+            }
+        }
+        if (finaleStart !== undefined) {
+            deskChanged = true;
+            if (poseGroup(now - finaleStart)) {
+                if (!frame) frame = requestAnimationFrame(draw);
+            } else restAtDesks();
+        }
         if (dirty && camera === map) {
             const dir = map.getWorldDirection(projected);
             model.left.visible = dir.x < -0.06;
@@ -286,36 +314,30 @@ export function createViewer(
         const tick = Math.floor(now / 50);
         const backgroundFrame = tick !== lastBackgroundTick;
         lastBackgroundTick = tick;
-        let deskChanged = false;
-        // The winning member follows the panel's clock at full frame rate.
-        if (celebration) {
-            const { actor, seatId, start } = celebration;
-            const playing = actor.celebrate(seatId, (now - start) / 1000);
-            chairs.follow(seatId, actor);
-            deskChanged = true;
-            if (!playing) endCelebration();
-        }
-        if (working.size && !reduceMotion.matches && dirty) {
+        const atWork = !finished && working.size > 0 && !reduceMotion.matches;
+        if (atWork && dirty) {
             camera.updateMatrixWorld();
             frustum.setFromProjectionMatrix(
                 projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
             );
         }
-        if (working.size && !reduceMotion.matches && backgroundFrame) {
+        if (atWork && backgroundFrame) {
+            const greetingTime = neighborTime(now);
             for (const [actor, { seatId, start }] of working) {
                 // Desk routines use absolute time, so a returning member immediately
                 // resumes the current pose without replaying offscreen frames.
                 if (start === null || !frustum.intersectsObject(actor.mesh)) continue;
                 const elapsed = Math.max(0, now - start);
-                const reaction =
-                    trip && reactionAt(trip.greetings, seatId, walkTime, trip.actor.root.position);
+                const reaction = trip
+                    ? reactionAt(trip.greetings, seatId, walkTime, trip.actor.root.position)
+                    : neighbors &&
+                      reactionAt(neighbors.plan.cues, seatId, greetingTime, neighbors.plan.target);
                 if (!actor.work(seatId, elapsed, reaction)) continue;
                 chairs.follow(seatId, actor);
                 deskChanged = true;
             }
         }
-        if ((reveal || snowing || (working.size && !reduceMotion.matches)) && !frame)
-            frame = requestAnimationFrame(draw);
+        if ((reveal || snowing || atWork) && !frame) frame = requestAnimationFrame(draw);
         if (dirty || trip || deskChanged || (snowing && backgroundFrame)) {
             if (snowing) model.snowTime.value = now / 1000;
             renderer.render(scene, camera);
@@ -327,7 +349,22 @@ export function createViewer(
         dirty = true;
         if (!frame) frame = requestAnimationFrame(draw);
     }
+    function clearNeighbors() {
+        neighbors = undefined;
+        delete canvas.dataset.neighbors;
+    }
+    function neighborTime(now: number) {
+        if (!neighbors) return 0;
+        // Hold the greeting while the seat card covers the desks.
+        const elapsed =
+            neighbors.resumed === undefined
+                ? Math.min(now - neighbors.start, 650)
+                : 650 + Math.max(0, now - neighbors.resumed);
+        if (elapsed >= neighbors.plan.duration) clearNeighbors();
+        return elapsed;
+    }
     function celebrate(seatId: number, start: number) {
+        if (neighbors) neighbors.resumed = start;
         for (const [actor, routine] of working) {
             if (routine.seatId !== seatId) continue;
             if (reduceMotion.matches) {
@@ -351,27 +388,76 @@ export function createViewer(
         chairs.follow(seatId, actor);
         invalidate();
     }
+    function poseGroup(elapsed: number) {
+        let playing = false;
+        for (const [actor, { seatId }] of working) {
+            // Stagger the hands without consuming any of the seat draw's randomness.
+            const delay = ((seatId * 7) % seats.length) * 18;
+            if (actor.finale(seatId, (elapsed - delay) / 1000)) playing = true;
+            chairs.follow(seatId, actor);
+        }
+        return playing;
+    }
+    function neutralPose() {
+        for (const [actor, { seatId }] of working) {
+            actor.atDesk(seatId, 0);
+            chairs.set(seatId, 1, 0);
+        }
+    }
     function restAtDesks() {
+        finaleStart = undefined;
+        delete canvas.dataset.finale;
+        clearNeighbors();
         endCelebration();
         settleDesk();
         // Static results can use the full resolution even on a slower phone.
         lastRender = undefined;
         const ratio = scale.reset();
         if (ratio !== renderer.getPixelRatio()) renderer.setDrawingBufferSize(width, height, ratio);
-        for (const [actor, { seatId }] of working) {
-            actor.work(seatId, 0);
-            chairs.set(seatId, 1, 0);
-        }
+        neutralPose();
         invalidate();
     }
     function motionChanged() {
         if (reduceMotion.matches) restAtDesks();
         else invalidate();
     }
-    function finishGame() {
+    function finishGame(animate = false) {
+        if (finished) return invalidate();
         finished = true;
         restAtDesks();
-        working.clear();
+        if (!animate || !game || working.size !== seats.length) return;
+        switchView('overview');
+        game.onFinale();
+        if (!reduceMotion.matches) {
+            finaleStart = performance.now();
+            canvas.dataset.finale = String(working.size);
+        }
+    }
+    function groupPhoto(year: number) {
+        if (
+            !finished ||
+            !deskBatches ||
+            working.size !== seats.length ||
+            renderer.getContext().isContextLost()
+        )
+            return;
+        const walls = [model.left, model.front, model.right, model.rear];
+        const visible = walls.map((wall) => wall.visible);
+        const detail = deskBatches.setDetail(true);
+        const ratio = renderer.getPixelRatio();
+        try {
+            model.left.visible = model.front.visible = true;
+            model.right.visible = model.rear.visible = false;
+            poseGroup(1410);
+            return renderGroupPhoto(renderer, scene, year);
+        } finally {
+            walls.forEach((wall, i) => (wall.visible = visible[i]!));
+            deskBatches.setDetail(detail);
+            renderer.setDrawingBufferSize(width, height, ratio);
+            if (finaleStart === undefined) neutralPose();
+            else poseGroup(performance.now() - finaleStart);
+            renderer.render(scene, camera);
+        }
     }
     function resize() {
         const w = Math.max(1, canvas.clientWidth);
@@ -485,6 +571,7 @@ export function createViewer(
         invalidate();
     }
     function walk(seat: Seat, name: MemberName, done: () => void) {
+        clearNeighbors();
         switchView(view === 'plan' ? 'plan' : 'overview');
         select(game ? undefined : seat);
         orbit.enabled = !game;
@@ -555,6 +642,11 @@ export function createViewer(
         if (!reduceMotion.matches) {
             canvas.dataset.revealing = name;
             reveal = { setup, start: now };
+            const plan = game && planNeighbors(seat, game.seats);
+            if (plan) {
+                neighbors = { plan, start: now };
+                canvas.dataset.neighbors = plan.cues.map((cue) => cue.seatId).join(',');
+            }
         }
         if (game) {
             const [x, z] = seat.chair;
@@ -640,11 +732,14 @@ export function createViewer(
         celebrate,
         endCelebration,
         finishGame,
+        groupPhoto,
         zoom,
         dispose() {
             observer.disconnect();
             delete canvas.dataset.revealing;
             delete canvas.dataset.celebrating;
+            clearNeighbors();
+            delete canvas.dataset.finale;
             delete canvas.dataset.desks;
             delete canvas.dataset.walker;
             if (frame) cancelAnimationFrame(frame);

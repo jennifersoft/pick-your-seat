@@ -180,6 +180,7 @@ def animate(obj, joints, P, N, names):
     from desk import GESTURES, desk
     from devices import DURATIONS as devices
     from devices import contact_points, operate
+    from finale import FINALE_SECONDS, finale
     from gait import gait
     from greetings import GREET_SECONDS, greet
     from stretch import DURATIONS as breaks
@@ -251,6 +252,12 @@ def animate(obj, joints, P, N, names):
     points = contact_points(bpy.data.objects['alvin'])
     for suffix, seat in [('', 0), ('High', 12)]:
         seated = desk('Desk', 0, seat, joints, P, N)
+        for facing in ((1, -1) if seat == 0 else (-1,)):
+            clip = 'Finale' if facing == 1 else 'FinaleTurn' + suffix
+            bake(
+                clip,
+                (finale(t, facing, seat, joints, P, N, seated) for t in loop(FINALE_SECONDS)),
+            )
         for gesture, seconds in devices.items():
             bake(
                 gesture + suffix,

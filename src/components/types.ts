@@ -4,7 +4,7 @@ export const MEMBER_NAMES = {
     YOHA: 'yoha',
     ALVIN: 'alvin',
     RYAN: 'ryan',
-    ARBERT: 'albert',
+    ALBERT: 'albert',
     ARNOLD: 'arnold',
     CHALSE: 'chalse',
     SAM: 'sam',

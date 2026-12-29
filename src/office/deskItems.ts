@@ -53,7 +53,16 @@ function laptop(kit: Kit, surface: Group, kind: Laptop) {
     box(base, black, 0, 0.01, -0.029, 0.262, 0.004, 0.101);
     for (let i = 0; i < 5; i++)
         for (let k = 0; k < 13; k++)
-            box(base, 0x383a42, (k - 6) * 0.0196, 0.013, -0.069 + i * 0.019, 0.018, 0.003, 0.016);
+            kit.keycap(
+                base,
+                0x383a42,
+                (k - 6) * 0.0196,
+                0.013,
+                -0.069 + i * 0.019,
+                0.018,
+                0.003,
+                0.016
+            );
     box(base, steel, 0, 0.01, 0.06, 0.109, 0.002, 0.059);
     const lid = group(base, 0, 0.007, -0.099);
     lid.rotation.x = left ? -0.615 : -0.342;

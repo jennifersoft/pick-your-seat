@@ -1,5 +1,6 @@
 import { DirectionalLight, HemisphereLight, OrthographicCamera, Scene, WebGLRenderer } from 'three';
 import { disposeModel } from '@/office/model';
+import { pixelRatioLimit } from '@/renderScale';
 import { makeLamp } from './lamp';
 import type { IntroLayout } from './layout';
 import { makeBlocks, makeKeys } from './toys';
@@ -107,7 +108,7 @@ export function createIntroStage(canvas: HTMLCanvasElement) {
     return {
         resize(width: number, height: number, layout: IntroLayout) {
             // Bound the full-screen drawing buffer on large, high-density displays.
-            const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(3_600_000 / (width * height)));
+            const ratio = Math.min(pixelRatioLimit(), Math.sqrt(3_600_000 / (width * height)));
             renderer.setDrawingBufferSize(width, height, ratio);
             camera.left = -width / 2;
             camera.right = width / 2;

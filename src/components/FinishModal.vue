@@ -40,7 +40,7 @@ watch(language, refreshCharts, { immediate: true });
 
 // A restored result may be drawn before the first frame has loaded the chart font.
 onMounted(async () => {
-    const font = '700 16px Pretendard';
+    const font = '700 16px "Seat Sans"';
     if (document.fonts.check(font)) return;
     try {
         await document.fonts.load(font);

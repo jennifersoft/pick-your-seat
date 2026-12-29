@@ -1,5 +1,6 @@
 import {
     DirectionalLight,
+    Frustum,
     HemisphereLight,
     OrthographicCamera,
     PerspectiveCamera,
@@ -17,9 +18,11 @@ import {
     Matrix4
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { createOfficeScale } from '@/renderScale';
 import { createKit, disposeModel, group } from './model';
 import { createRoom } from './room';
 import { createDeskSetup, createFloorSetup } from './deskItems';
+import { createDeskBatches } from './deskBatches';
 import { deskPlacement } from './furniture';
 import { createChairs, loadChairs } from './chairs';
 import { loadCharacters, type Occupant } from './occupant';
@@ -72,6 +75,7 @@ export function createViewer(
     const kit = createKit(lighting);
     const model = createRoom(scene, kit);
     const chairs = createChairs(scene, chair);
+    const deskBatches = game ? createDeskBatches(scene) : undefined;
     const sun = new DirectionalLight(0xffeed9);
     sun.position.set(-7, 9, -3.3);
     sun.castShadow = true;
@@ -120,6 +124,10 @@ export function createViewer(
 
     let view: View = 'overview';
     let camera: OrthographicCamera | PerspectiveCamera = map;
+    const scale = createOfficeScale();
+    const frustum = new Frustum();
+    const projection = new Matrix4();
+    let lastRender: number | undefined;
     let width = 1,
         height = 1,
         frame = 0,
@@ -193,6 +201,7 @@ export function createViewer(
         if (!reveal) return;
         reveal.setup.top.scale.setScalar(1);
         reveal.setup.floor?.scale.setScalar(1);
+        deskBatches?.add(reveal.setup.root);
         reveal = undefined;
         delete canvas.dataset.revealing;
         renderer.shadowMap.needsUpdate = true;
@@ -201,6 +210,18 @@ export function createViewer(
 
     function draw(now: number) {
         frame = 0;
+        if (document.hidden) {
+            lastRender = undefined;
+            return;
+        }
+        if (lastRender !== undefined) {
+            const ratio = scale.sample(now - lastRender);
+            if (ratio !== renderer.getPixelRatio()) {
+                renderer.setDrawingBufferSize(width, height, ratio);
+                dirty = true;
+            }
+            lastRender = undefined;
+        }
         const walkTime = trip ? Math.max(0, now - trip.start) : 0;
         if (trip) {
             const { route, actor, seat, done } = trip;
@@ -255,6 +276,8 @@ export function createViewer(
             model.right.visible = dir.x > 0.06;
             model.front.visible = dir.z < -0.06;
             model.rear.visible = dir.z > 0.06;
+            // Zoom only changes tiny details. Reuse the shadow map baked at seating.
+            deskBatches?.update((width * map.zoom) / (map.right - map.left));
             if ((!trip && !reveal) || !game) anchorPins();
         }
         // Share the idle 20 fps budget. Snow never needs to reposition the seat labels.
@@ -272,9 +295,17 @@ export function createViewer(
             deskChanged = true;
             if (!playing) endCelebration();
         }
+        if (working.size && !reduceMotion.matches && dirty) {
+            camera.updateMatrixWorld();
+            frustum.setFromProjectionMatrix(
+                projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+            );
+        }
         if (working.size && !reduceMotion.matches && backgroundFrame) {
             for (const [actor, { seatId, start }] of working) {
-                if (start === null) continue;
+                // Desk routines use absolute time, so a returning member immediately
+                // resumes the current pose without replaying offscreen frames.
+                if (start === null || !frustum.intersectsObject(actor.mesh)) continue;
                 const elapsed = Math.max(0, now - start);
                 const reaction =
                     trip && reactionAt(trip.greetings, seatId, walkTime, trip.actor.root.position);
@@ -288,6 +319,7 @@ export function createViewer(
         if (dirty || trip || deskChanged || (snowing && backgroundFrame)) {
             if (snowing) model.snowTime.value = now / 1000;
             renderer.render(scene, camera);
+            if (frame) lastRender = now;
             dirty = false;
         }
     }
@@ -322,6 +354,10 @@ export function createViewer(
     function restAtDesks() {
         endCelebration();
         settleDesk();
+        // Static results can use the full resolution even on a slower phone.
+        lastRender = undefined;
+        const ratio = scale.reset();
+        if (ratio !== renderer.getPixelRatio()) renderer.setDrawingBufferSize(width, height, ratio);
         for (const [actor, { seatId }] of working) {
             actor.work(seatId, 0);
             chairs.set(seatId, 1, 0);
@@ -340,12 +376,12 @@ export function createViewer(
     function resize() {
         const w = Math.max(1, canvas.clientWidth);
         const h = Math.max(1, canvas.clientHeight);
-        const ratio = Math.min(window.devicePixelRatio, 2);
+        const ratio = scale.resize();
         if (w !== width || h !== height || renderer.getPixelRatio() !== ratio) {
             width = w;
             height = h;
-            if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
-            renderer.setSize(width, height, false);
+            renderer.setDrawingBufferSize(width, height, ratio);
+            lastRender = undefined;
         }
         const aspect = width / height;
         const plan = view === 'plan';
@@ -495,7 +531,15 @@ export function createViewer(
         // Hold the seated pose until the card closes, including on a restored board.
         const pending = game && (walk !== undefined || game.pendingSeat === seat.id);
         working.set(actor, { seatId: seat.id, start: pending ? null : performance.now() });
-        if (game) actor.mesh.castShadow = true;
+        if (deskBatches) {
+            actor.mesh.castShadow = true;
+            actor.mesh.updateWorldMatrix(true, false);
+            // Foot and body contact shadows no longer move after seating.
+            // Keep the tour's reusable walking rig intact.
+            kit.bake(actor.contacts, false);
+            setup.root.attach(actor.contacts);
+            if (!walk || reduceMotion.matches) deskBatches.add(setup.root);
+        }
         renderer.shadowMap.needsUpdate = true;
         return setup;
     }
@@ -577,6 +621,7 @@ export function createViewer(
         }
     }
     reduceMotion.addEventListener('change', motionChanged);
+    document.addEventListener('visibilitychange', invalidate);
     orbit.addEventListener('change', invalidate);
     canvas.addEventListener('pointerdown', down);
     canvas.addEventListener('pointermove', move);
@@ -604,6 +649,7 @@ export function createViewer(
             delete canvas.dataset.walker;
             if (frame) cancelAnimationFrame(frame);
             reduceMotion.removeEventListener('change', motionChanged);
+            document.removeEventListener('visibilitychange', invalidate);
             orbit.removeEventListener('change', invalidate);
             orbit.dispose();
             canvas.removeEventListener('pointerdown', down);

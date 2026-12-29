@@ -99,6 +99,9 @@ export type Kit = ReturnType<typeof createKit>;
 
 function createShapeKit() {
     const unit = new BoxGeometry();
+    // Bake keycaps separately so the overview can keep only their coloured tops.
+    const keys = new BoxGeometry();
+    keys.name = 'keycaps';
     const tube = new CylinderGeometry(1, 1, 1, 24);
     const wire = new CylinderGeometry(1, 1, 1, 6);
     const ringShape = new TorusGeometry(1, 0.075, 6, 36);
@@ -155,6 +158,18 @@ function createShapeKit() {
         const part = add(p, unit, c, x, y, z);
         part.scale.set(w, h, d);
         return part;
+    }
+    function keycap(
+        p: Object3D,
+        color: number,
+        x: number,
+        y: number,
+        z: number,
+        w: number,
+        h: number,
+        d: number
+    ) {
+        add(p, keys, color, x, y, z).scale.set(w, h, d);
     }
     function cylinder(
         p: Object3D,
@@ -255,7 +270,7 @@ function createShapeKit() {
             section.add(mesh);
         }
     }
-    return { ring, cable, add, box, oval, cylinder, panel, rod, contact, bake };
+    return { ring, cable, add, box, keycap, oval, cylinder, panel, rod, contact, bake };
 }
 
 export function disposeModel(root: Object3D) {

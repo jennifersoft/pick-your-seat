@@ -1,35 +1,27 @@
-/*
-Copyright (c) 2021 Kil Hyung-jin, with Reserved Font Name Pretendard.
-https://github.com/orioncactus/pretendard
+/*! Seat Sans is a subset of Pretendard by Kil Hyung-jin. SIL OFL 1.1, see fonts/OFL.txt. */
+@each $style, $weight in (Regular: 400, Medium: 500, Bold: 700) {
+    @font-face {
+        font-family: 'Seat Sans';
+        font-weight: $weight;
+        font-display: swap;
+        src: url('../assets/font/seat-sans/SeatSans-#{$style}.woff2') format('woff2');
+    }
 
-This Font Software is licensed under the SIL Open Font License, Version 1.1.
-This license is copied below, and is also available with a FAQ at:
-http://scripts.sil.org/OFL
-*/
-
-@font-face {
-    font-family: 'Pretendard';
-    font-weight: 400;
-    font-display: swap;
-    src: url('../assets/font/pretendard/woff2/Pretendard-Regular.woff2') format('woff2');
-}
-
-@font-face {
-    font-family: 'Pretendard';
-    font-weight: 500;
-    font-display: swap;
-    src: url('../assets/font/pretendard/woff2/Pretendard-Medium.woff2') format('woff2');
-}
-
-@font-face {
-    font-family: 'Pretendard';
-    font-weight: 700;
-    font-display: swap;
-    src: url('../assets/font/pretendard/woff2/Pretendard-Bold.woff2') format('woff2');
+    // Bold includes both languages for offline charts. For other weights, the later rule
+    // handles Hangul except the three syllables in the always-visible 한국어 button.
+    @if $weight != 700 {
+        @font-face {
+            font-family: 'Seat Sans';
+            font-weight: $weight;
+            font-display: swap;
+            src: url('../assets/font/seat-sans/SeatSans-#{$style}-ko.woff2') format('woff2');
+            unicode-range: U+AC00-AD6C, U+AD6E-C5B3, U+C5B5-D55B, U+D55D-D7A3;
+        }
+    }
 }
 
 html {
-    font-family: Pretendard, -apple-system, BlinkMacSystemFont, system-ui,
+    font-family: 'Seat Sans', -apple-system, BlinkMacSystemFont, system-ui,
         Roboto, 'Helvetica Neue', 'Segoe UI', 'Apple SD Gothic Neo',
         'Noto Sans KR', 'Malgun Gothic', 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', sans-serif;

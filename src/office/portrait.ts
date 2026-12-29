@@ -1,5 +1,6 @@
 import { DirectionalLight, HemisphereLight, OrthographicCamera, Scene, WebGLRenderer } from 'three';
 import type { MemberName } from '@/components/types';
+import { pixelRatioLimit } from '@/renderScale';
 import type { Cast, Occupant } from './occupant';
 export { loadCharacters } from './occupant';
 
@@ -45,7 +46,7 @@ export function createPortrait(canvas: HTMLCanvasElement, createOccupant: Cast) 
         cancelAnimationFrame(frame);
         const size = canvas.clientWidth;
         if (!actor || !size || document.hidden || renderer.getContext().isContextLost()) return;
-        const ratio = Math.min(devicePixelRatio, 2);
+        const ratio = pixelRatioLimit();
         if (canvas.width !== canvas.height || canvas.width !== Math.floor(size * ratio)) {
             renderer.setDrawingBufferSize(size, size, ratio);
         }

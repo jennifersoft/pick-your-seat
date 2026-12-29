@@ -196,11 +196,12 @@ export async function parseCharacters(buffer: ArrayBuffer) {
             mixer.update(0);
         }
 
-        const shadow = group(root);
+        const contacts = group(root);
+        const shadow = group(contacts);
         kit?.contact(shadow, 0, 0, 1.17, 0.88, 0.009);
         const feet = kit
             ? ['ShoeL', 'ShoeR'].map((key) => {
-                  const mark = group(root);
+                  const mark = group(contacts);
                   kit.contact(mark, 0, 0, 0.43, 0.52, 0.012);
                   return { mark, bone: mesh.skeleton.getBoneByName(key)! };
               })
@@ -313,6 +314,18 @@ export async function parseCharacters(buffer: ArrayBuffer) {
             return seconds < confirmation.duration;
         }
 
-        return { root, mesh, pose, sit, duration, greet, confirm, celebrate, atDesk, work };
+        return {
+            root,
+            mesh,
+            contacts,
+            pose,
+            sit,
+            duration,
+            greet,
+            confirm,
+            celebrate,
+            atDesk,
+            work
+        };
     };
 }

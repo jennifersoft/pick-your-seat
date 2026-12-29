@@ -78,7 +78,7 @@ function keyboard(kit: Kit, desk: Group, kind: keyof typeof keyboards) {
                 kit.cylinder(board, steel, x, height + 0.006, z, 0.01, 0.013);
             } else {
                 const cap = slim ? 0.006 : 0.009;
-                kit.box(board, color, x, height + cap / 2, z, span * pitch - 0.002, cap, 0.017);
+                kit.keycap(board, color, x, height + cap / 2, z, span * pitch - 0.002, cap, 0.017);
             }
             col += span;
         }
@@ -103,7 +103,7 @@ function splitKeyboard(kit: Kit, desk: Group, violet: boolean) {
                 const x = side * (col - 3) * 0.022;
                 const z = (row - 2) * 0.022;
                 const special = violet ? row === 4 && col >= 4 : row === 0 && col === 6;
-                kit.box(half, special ? accent : color, x, 0.029, z, 0.019, 0.011, 0.019);
+                kit.keycap(half, special ? accent : color, x, 0.029, z, 0.019, 0.011, 0.019);
             }
         }
         if (violet) slab(kit, half, 0xd4d4db, 0, 0.095, 0.162, 0.058, 0.024);

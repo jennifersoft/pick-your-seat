@@ -175,7 +175,7 @@ export function placeAccessory(kit: Kit, p: Group, item: Accessory) {
             box(extra, frame, 0, 0, 0, 0.277, 0.011, 0.096);
             for (let i = 0; i < 14; i++)
                 for (let j = 0; j < 5; j++)
-                    box(
+                    kit.keycap(
                         extra,
                         white,
                         (i - 6.5) * 0.019,

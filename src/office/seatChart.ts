@@ -54,7 +54,7 @@ export function createSeatChart(
         ctx.fill();
     };
     const text = (value: string, x: number, y: number, size: number, color = ink) => {
-        ctx.font = `700 ${size}px Pretendard, system-ui, sans-serif`;
+        ctx.font = `700 ${size}px "Seat Sans", system-ui, sans-serif`;
         ctx.fillStyle = color;
         ctx.fillText(value, x, y);
     };

@@ -57,13 +57,14 @@ def finale(t, facing, seat_id, joints, P, N, rest):
 
         # The forearm sweeps across the camera plane. Let the wrist trail
         # each change of direction, with the palm and open fingers in view.
-        upper = (0.198, 0.042, 0.156) if facing == 1 else (-0.119, -0.181, 0.133)
+        upper = (0.198, 0.042, 0.156) if facing == 1 else (-0.176, -0.164, 0.086)
         elbow = shoulder + Vector(upper).normalized() * (S - E).length
-        tilt = (0.32 if facing == 1 else 0.53) + 0.30 * cos(phase)
+        tilt = 0.32 + 0.30 * cos(phase) if facing == 1 else 0.33 + 0.27 * cos(phase)
         offset = side * sin(tilt) / sqrt(2)
         wrist = elbow + Vector((offset, offset, cos(tilt))) * (W - E).length
         azimuth = pi / 4 if facing == 1 else -3 * pi / 4
-        hand = rotate(-0.22, tilt + 0.23 * cos(phase - 0.46), azimuth) @ rotate(pi, 0, side * pi / 2)
+        follow = (0.23 if facing == 1 else 0.135) * cos(phase - 0.46)
+        hand = rotate(-0.22, tilt + follow, azimuth) @ rotate(pi, 0, side * pi / 2)
         elbow, wrist, hand = from_keyboard(seat_id, side, shoulder, elbow, wrist, hand, raised)
         pose['Arm' + suffix] = align(S, E, shoulder, elbow)
         # Start from the keyboard to avoid a 180° flip from the bind axis.

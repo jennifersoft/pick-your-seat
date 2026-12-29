@@ -15,8 +15,8 @@
 - `desk.py`의 `Typing`(타이핑), `Reading`(단일 화면 확인), `DualReading`(양쪽 화면 확인)은 모두 `Desk`의 첫 프레임과 같은 착석 자세에서 시작하고 끝납니다. 프린터 앞 7번 책상에서는 각 동작 이름 뒤에 `High`가 붙은 버전을 씁니다.
 - `devices.py`는 분리형 키보드(`SplitTyping`), 키보드 오른쪽의 트랙패드(`Trackpad`), 트랙볼(`Trackball`)에 손끝을 맞춥니다. `routes.mjs`가 [layout.ts](../../src/office/layout.ts)의 `inputTargets`와 의자 간격을 Blender에 전달합니다. 장비 위치나 높이가 바뀌면 모델을 다시 생성하세요.
 - [occupant.ts](../../src/office/occupant.ts)는 [멤버별 데스크 설정](../../src/office/deskProfiles.ts)에 따라 업무 동작을 고르고, 5~8회마다 `stretch.py`의 기지개(`Stretch`)나 어깨 풀기(`ShoulderRoll`)를 넣습니다. 키보드가 없는 Ryan은 화면 확인과 어깨 풀기만 합니다. 사무실 둘러보기의 David도 같은 방식으로 움직입니다. 결과 보기로 넘어가거나 동작 줄이기를 켜면 업무 동작이 멈춥니다.
-- `desk.py`의 `Welcome`과 `WelcomeHigh`는 앉은 채로 오른손을 흔드는 동작입니다. [welcome.ts](../../src/office/welcome.ts)가 새 멤버의 이동 경로를 보고 반응할 사람과 시점을 정합니다. 가까운 한두 명이 지나가는 멤버 쪽으로 고개를 돌리고, 그중 최대 한 명이 손을 흔듭니다. 시선은 [occupant.ts](../../src/office/occupant.ts)에서 이동 중인 멤버의 위치에 맞춰 조절합니다.
-- `finale.py`의 엔딩 인사는 전체 시점 카메라를 바라보며 2.6초 동안 손을 흔드는 동작입니다. 카메라 쪽을 향한 좌석은 왼손을 들고(`Finale`), 등진 좌석은 오른쪽 어깨 너머로 돌아보며 오른손을 듭니다(`FinaleTurn`). 프린터 앞 7번 자리는 높은 책상에 맞춘 `FinaleTurnHigh`를 사용합니다. 단체사진에서 손이 얼굴 옆으로 가장 멀리 펼쳐지는 시점은 1.3초(30fps 기준 39프레임)입니다.
+- `desk.py`의 `Welcome`과 `WelcomeHigh`는 앉은 채로 오른손을 흔드는 동작입니다. [welcome.ts](../../src/office/welcome.ts)가 새 멤버의 이동 경로를 보고 반응할 사람과 시점을 정합니다. 가까운 한두 명이 지나가는 멤버 쪽으로 고개를 돌리고, 그중 최대 한 명이 손을 흔듭니다. [occupant.ts](../../src/office/occupant.ts)는 지나가는 멤버나 방금 앉은 이웃을 따라 시선을 옮깁니다. 손을 들어 인사할 때는 손목에서 상대까지의 방향을 구해 아래팔과 손목을 함께 돌립니다. 기존 손의 궤적을 유지하면서 회전은 최대 60°로 제한합니다.
+- `finale.py`의 엔딩 인사는 전체 시점 카메라를 바라보며 2.6초 동안 손을 흔드는 동작입니다. 카메라 쪽을 향한 좌석은 왼손을 들고(`Finale`), 등진 좌석은 오른쪽 어깨 너머로 돌아보며 팔꿈치를 낮추고 오른손을 세워 흔듭니다(`FinaleTurn`). 프린터 앞 7번 자리는 높은 책상에 맞춘 `FinaleTurnHigh`를 사용합니다. 단체사진에서 손이 얼굴 옆으로 가장 멀리 펼쳐지는 시점은 1.3초(30fps 기준 39프레임)입니다.
 
 ## 다시 만들기
 

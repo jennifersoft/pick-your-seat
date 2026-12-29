@@ -144,7 +144,11 @@ export async function parseCharacters(buffer: ArrayBuffer) {
         const mixer = new AnimationMixer(rig);
         const accent = mixer.clipAction(gait);
         const head = mesh.skeleton.getBoneByName('Head')!;
-        const original = new Quaternion();
+        const wrist = mesh.skeleton.getBoneByName('HandR')!;
+        const forearm = wrist.parent!;
+        const originalHead = new Quaternion();
+        const originalWrist = new Quaternion();
+        const originalForearm = new Quaternion();
         const parentRotation = new Quaternion();
         const aim = new Quaternion();
         const angles = new Euler(0, 0, 0, 'YXZ');
@@ -158,9 +162,11 @@ export async function parseCharacters(buffer: ArrayBuffer) {
             walk?: WalkPose,
             overlay?: { clip: AnimationClip; progress: number; weight: number }
         ) {
-            // The mixer can skip writing an unchanged key. Never accumulate our gaze offset.
+            // The mixer can skip unchanged keys. Always start from the baked pose.
             if (looking) {
-                head.quaternion.copy(original);
+                head.quaternion.copy(originalHead);
+                forearm.quaternion.copy(originalForearm);
+                wrist.quaternion.copy(originalWrist);
                 looking = false;
             }
             const action = mixer.clipAction(animation);
@@ -238,7 +244,16 @@ export async function parseCharacters(buffer: ArrayBuffer) {
             return elapsedMs < clip.duration * 1000;
         }
 
-        function lookAtGuest(seatId: number, { target, progress, seated }: Reaction) {
+        function faceGuest(
+            seatId: number,
+            { target, progress, seated }: Reaction,
+            waveWeight: number
+        ) {
+            originalHead.copy(head.quaternion);
+            originalForearm.copy(forearm.quaternion);
+            originalWrist.copy(wrist.quaternion);
+            looking = true;
+
             const { chair, facing } = seats[seatId]!;
             // Chairs in a row are exactly aligned. Look around the monitor on
             // the open aisle side, even for a neighbor directly behind us.
@@ -256,9 +271,30 @@ export async function parseCharacters(buffer: ArrayBuffer) {
             angles.set(-pitch, (facing === 1 ? 0 : Math.PI) + yaw, 0);
             head.parent!.getWorldQuaternion(parentRotation);
             aim.setFromEuler(angles).premultiply(parentRotation.invert());
-            original.copy(head.quaternion);
             head.quaternion.slerp(aim, weight * 0.94);
-            looking = true;
+
+            if (waveWeight > 0) {
+                // Aim from the wrist directly at the guest.
+                // Match the lift and return of the two-second Welcome clip.
+                const raised =
+                    MathUtils.smoothstep(progress, 0.08, 0.24) *
+                    (1 - MathUtils.smoothstep(progress, 0.76, 0.92));
+                wrist.getWorldPosition(point);
+                const side = (target.x - point.x) * facing;
+                const forward = (target.z - point.z) * facing;
+                // Turn at most 60° and avoid flipping as a guest passes behind the desk.
+                const turn =
+                    Math.atan2(side, Math.max(0.25, forward)) * (2 / 3) * raised * waveWeight;
+
+                // Apply the world yaw in the wrist's parent space. Share the twist
+                // along the forearm axis without moving the wrist or changing the wave.
+                forearm.getWorldQuaternion(parentRotation);
+                point.set(0, 1, 0).applyQuaternion(parentRotation.invert());
+                wrist.quaternion.premultiply(aim.setFromAxisAngle(point, turn));
+                aim.setFromAxisAngle(point.copy(wrist.position).normalize(), turn * 0.7);
+                forearm.quaternion.multiply(aim);
+                wrist.quaternion.premultiply(aim.invert());
+            }
         }
 
         let active = false;
@@ -306,7 +342,7 @@ export async function parseCharacters(buffer: ArrayBuffer) {
                           }
                         : undefined;
                 sample(seatId === 12 ? base.high : base.normal, seconds, undefined, overlay);
-                if (reaction) lookAtGuest(seatId, reaction);
+                if (reaction) faceGuest(seatId, reaction, overlay?.weight ?? 0);
                 active = true;
                 return true;
             }

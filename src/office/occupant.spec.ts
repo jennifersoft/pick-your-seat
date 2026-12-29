@@ -20,6 +20,16 @@ function joint(actor: Occupant, name: string) {
     return bone.getWorldPosition(new Vector3());
 }
 
+function palmNormal(actor: Occupant, side: 'R' | 'L') {
+    // Mirror the knuckle order so the cross product points out of either palm.
+    const right = side === 'R';
+    const across = joint(actor, right ? 'Index' : 'LittleL').sub(
+        joint(actor, right ? 'Little' : 'IndexL')
+    );
+    const along = joint(actor, right ? 'Middle' : 'MiddleL').sub(joint(actor, 'Hand' + side));
+    return across.cross(along).normalize();
+}
+
 function poseOf(actor: Occupant) {
     actor.root.updateMatrixWorld(true);
     return actor.mesh.skeleton.bones.map((bone) => bone.matrixWorld.toArray());
@@ -288,6 +298,38 @@ it('마주 보는 좌석과 높은 책상에서 지나가는 멤버를 따라보
     }
 });
 
+it('착석 인사에서 오른손바닥이 상대를 따라 좌우로 돌아가고 회전이 누적되지 않는다', () => {
+    for (const seat of [seats[6]!, seats[7]!, seats[12]!]) {
+        const { sample, duration } = createWalk(seat);
+        const actor = createOccupant(new Scene(), 'david');
+        actor.sit(sample(duration), seat.id);
+        const rest = palmNormal(actor, 'R');
+        function wave(x: number, seated: boolean, forward = 1.5) {
+            const target = actor.root.position
+                .clone()
+                .add(new Vector3(x, 0, forward * seat.facing));
+            actor.work(seat.id, 0, { target, progress: 0.5, wave: true, seated });
+            return palmNormal(actor, 'R');
+        }
+        for (const seated of [false, true]) {
+            const left = wave(-2, seated);
+            expect(left.x).toBeLessThan(-0.1);
+            expect(wave(-2, seated).distanceTo(left)).toBeLessThan(0.001);
+            const right = wave(2, seated);
+            expect(right.x).toBeGreaterThan(0.1);
+            expect(left.z * seat.facing).toBeGreaterThan(0.5);
+            expect(right.z * seat.facing).toBeGreaterThan(0.5);
+            // A guest crossing just behind the wrist must not flip the palm.
+            const x = joint(actor, 'HandR').x - actor.root.position.x;
+            expect(wave(x - 0.02, seated, -0.1).dot(wave(x + 0.02, seated, -0.1))).toBeGreaterThan(
+                0.95
+            );
+            actor.work(seat.id, 0);
+            expect(palmNormal(actor, 'R').distanceTo(rest)).toBeLessThan(0.005);
+        }
+    }
+});
+
 it('새 이웃을 향해 고개를 끄덕이고 등 뒤라면 통로 쪽으로만 돌아본 뒤 업무 자세를 되찾는다', () => {
     for (const guest of seats) {
         const { target, cues } = planNeighbors(guest, NAMES)!;
@@ -444,17 +486,24 @@ it('엔딩에서 13명 모두 착석한 채 전체 시점 카메라를 보며 �
         const head = actor.mesh.skeleton.getBoneByName('Head')!;
         const gaze = () => head.getWorldDirection(new Vector3());
         const initial = gaze();
-        const hand = facing === 1 ? 'HandL' : 'HandR';
+        const side = facing === 1 ? 'L' : 'R';
+        const hand = 'Hand' + side;
         const rest = joint(actor, hand);
         const anchors = ['Pelvis', 'ShoeL', 'ShoeR', facing === 1 ? 'HandR' : 'HandL'];
         const fixed = anchors.map((key) => joint(actor, key));
 
         function wave(seconds: number) {
             expect(actor.finale(id, seconds)).toBe(seconds < 2.6);
+            const wrist = joint(actor, hand);
+            if (seconds >= 1 && seconds <= 1.6) {
+                expect(palmNormal(actor, side).dot(camera)).toBeGreaterThan(0.75);
+                const forearm = wrist.clone().sub(joint(actor, 'Forearm' + side));
+                expect(forearm.normalize().y).toBeGreaterThan(0.75);
+            }
             anchors.forEach((key, i) => {
                 expect(joint(actor, key).distanceTo(fixed[i]!)).toBeLessThan(0.005);
             });
-            return joint(actor, hand);
+            return wrist;
         }
 
         expect(wave(0).distanceTo(rest)).toBeLessThan(0.005);

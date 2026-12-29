@@ -184,6 +184,9 @@ canvas {
     cursor: grab;
     touch-action: none;
 }
+canvas[data-effect] + .pins {
+    visibility: hidden;
+}
 canvas:active {
     cursor: grabbing;
 }

@@ -1,6 +1,6 @@
 import type { Group } from 'three';
 import { group, white, frame, steel, black, type Kit } from './model';
-import { plant } from './fixtures';
+import { plant, sprout } from './fixtures';
 function bottle(kit: Kit, root: Group, x: number, y: number, z: number, inverted = false) {
     const { cylinder, oval } = kit;
     const jug = group(root, x, y, z);
@@ -96,7 +96,7 @@ function storageCorner(kit: Kit, root: Group) {
     }
 }
 
-export function rearDetails(kit: Kit, root: Group) {
+export function rearDetails(kit: Kit, root: Group, animated: Group) {
     const { box, contact, cylinder } = kit;
     const copier = group(root, 0, 0, 4.22);
     contact(copier, 0, 0, 2.9, 1.18);
@@ -124,7 +124,7 @@ export function rearDetails(kit: Kit, root: Group) {
     }
     for (let j = 0; j < 24; j++)
         box(copier, 0x777873, 0.544, 0.989, -0.16 + 0.013 * j, 0.004, 0.061, 0.006);
-    plant(kit, root, -1.15, 5.98, true);
+    const palm = plant(kit, root, -1.15, 5.98, true);
     const rack = group(root, -2.06, 0, 6.081);
     for (const y of [0.11, 0.596, 1.08]) box(rack, white, 0, y, 0, 0.88, 0.037, 0.416);
     for (const x of [-0.42, 0.42])
@@ -152,4 +152,5 @@ export function rearDetails(kit: Kit, root: Group) {
     for (let j = 0; j < 7; j++)
         box(cooler, steel, 0, 0.115 + j * 0.022, 0.194, 0.268, 0.007, 0.003);
     storageCorner(kit, root);
+    return sprout(kit, root, animated, palm);
 }

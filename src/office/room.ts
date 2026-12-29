@@ -1,5 +1,14 @@
 import { rearDetails } from './rear';
-import { CylinderGeometry, Group, MeshBasicMaterial, MeshStandardMaterial, Scene } from 'three';
+import {
+    CylinderGeometry,
+    ExtrudeGeometry,
+    Group,
+    MathUtils,
+    MeshBasicMaterial,
+    MeshStandardMaterial,
+    Scene,
+    Shape
+} from 'three';
 import { group, white, frame, steel, black, timber, type Kit } from './model';
 import {
     crossDividers,
@@ -14,10 +23,14 @@ import {
 } from './layout';
 import { blind, ceilingLight, floorboards, oak, painted } from './surfaces';
 import { snowyWindows } from './snow';
-import { coatStand, plant, visitorChair } from './fixtures';
+import { coatStand, plant } from './fixtures';
 import { meetingArea, workstations } from './furniture';
 
 const { width, depth, height, entranceX } = room;
+const doorWidth = 1.08;
+const doorHeight = 2.19;
+const jamb = 0.065;
+const frameWidth = doorWidth + 2 * jamb;
 
 function exitSign(kit: Kit, p: Group, x: number) {
     kit.box(p, frame, x, 2.36, 0.033, 0.414, 0.187, 0.065);
@@ -33,35 +46,53 @@ function exitSign(kit: Kit, p: Group, x: number) {
     kit.panel(p, sign, x, 2.36, 0.067, 0.38, 0.16);
 }
 
+// Keep a single wall with the original room-wide plaster UVs and projected light.
+function entranceWall(kit: Kit, p: Group) {
+    const left = entranceX - doorWidth / 2;
+    const right = entranceX + doorWidth / 2;
+    const outline = new Shape();
+    outline.moveTo(-sideX, 0);
+    outline.lineTo(left, 0);
+    outline.lineTo(left, doorHeight);
+    outline.lineTo(right, doorHeight);
+    outline.lineTo(right, 0);
+    outline.lineTo(sideX, 0);
+    outline.lineTo(sideX, height);
+    outline.lineTo(-sideX, height);
+    outline.closePath();
+    const geometry = new ExtrudeGeometry(outline, { depth: 0.136, bevelEnabled: false });
+    const position = geometry.getAttribute('position');
+    const normal = geometry.getAttribute('normal');
+    const uv = geometry.getAttribute('uv');
+    for (let i = 0; i < position.count; i++) {
+        const v = normal.getY(i) === 0 ? position.getY(i) / height : 0.5;
+        uv.setXY(i, position.getX(i) / width + 0.5, v);
+    }
+    kit.wall(p, 0, 0, -0.136, 1, 1, 1, 'front').geometry = geometry;
+
+    for (const side of [-1, 1]) {
+        const x = entranceX + (side * (doorWidth + jamb)) / 2;
+        kit.box(p, timber, x, doorHeight / 2, 0.04, jamb, doorHeight, 0.086);
+    }
+    kit.box(p, timber, entranceX, doorHeight + 0.025, 0.04, frameWidth, 0.05, 0.086);
+}
+
 function endWall(kit: Kit, p: Group, rear: boolean) {
     const { box, cylinder } = kit;
     const x = rear ? 0.12 : entranceX;
-    const doorW = rear ? 1.23 : 1.08;
-    kit.wall(p, 0, height / 2, -0.068, width, height, 0.136, rear ? 'rear' : 'front');
+    if (rear) kit.wall(p, 0, height / 2, -0.068, width, height, 0.136, 'rear');
+    else entranceWall(kit, p);
     // Mount the beam on the inner face (z = 0) so its ends never overlap the plaster.
     const beamDepth = 0.103;
     box(p, kit.beam, 0, height - 0.15, beamDepth / 2, width, 0.294, beamDepth);
-    box(p, timber, x, 1.12, 0.04, doorW + 0.13, 2.24, 0.086);
-    box(p, rear ? white : 0x423a35, x, 1.095, 0.089, doorW, 2.19, 0.068, 0.012);
     exitSign(kit, p, x);
     if (rear) {
+        const doorW = 1.23;
+        box(p, timber, x, 1.12, 0.04, doorW + 0.13, 2.24, 0.086);
+        box(p, white, x, 1.095, 0.089, doorW, 2.19, 0.068, 0.012);
         box(p, kit.windowGlass, x, 1.12, 0.132, doorW - 0.134, 1.99, 0.012);
         box(p, frame, x, 1.12, 0.144, 0.045, 2, 0.03);
     } else {
-        box(p, black, x + 0.397, 1.16, 0.146, 0.092, 0.238, 0.052, 0.02);
-        box(p, steel, x + 0.397, 1.16, 0.174, 0.079, 0.201, 0.011);
-        box(p, steel, x + 0.34, 0.967, 0.18, 0.173, 0.041, 0.094, 0.017);
-        box(p, steel, x - 0.284, 2.09, 0.174, 0.26, 0.068, 0.088);
-        const sign = new MeshBasicMaterial({
-            transparent: true,
-            depthWrite: false,
-            map: painted(512, 100, (ctx) => {
-                ctx.font = 'bold 53px Arial';
-                ctx.fillStyle = '#fafafa';
-                ctx.fillText('R&D CENTER', 73, 70);
-            })
-        });
-        kit.panel(p, sign, x, 1.6, 0.126, 0.74, 0.145);
         cylinder(p, 0xb22519, x + 0.91, 0.258, 0.2, 0.116, 0.437);
         cylinder(p, black, x + 0.91, 0.516, 0.2, 0.032, 0.11);
         box(p, black, x + 0.88, 0.565, 0.2, 0.16, 0.03, 0.05);
@@ -71,17 +102,89 @@ function endWall(kit: Kit, p: Group, rear: boolean) {
             [x + 0.762, 0.488, 0.193],
             [x + 0.776, 0.286, 0.242]
         ]);
-        kit.cable(p, steel, 0.012, [
-            [x - 0.341, 2.09, 0.211],
-            [x - 0.505, 2.09, 0.276],
-            [x - 0.578, 2.154, 0.131]
-        ]);
-        kit.cylinder(p, steel, x + 0.397, 0.962, 0.141, 0.052, 0.044).rotation.x = Math.PI / 2;
         box(p, frame, x + 0.702, 1.212, 0.019, 0.103, 0.17, 0.035);
         box(p, white, x + 0.702, 1.214, 0.041, 0.074, 0.116, 0.017);
         box(p, frame, 0, 2.491, 0.063, 1.328, 0.069, 0.089);
         box(p, 0x353532, 0, 2.451, 0.083, 1.301, 0.02, 0.042);
     }
+}
+
+function entranceDoor(kit: Kit, front: Group) {
+    const { box, panel, bake } = kit;
+    // Pivot at the room-facing left edge. The door swings into the room, away
+    // from the arriving character and the turn to the right of the threshold.
+    const hinge = group(front, entranceX - doorWidth / 2, 0, 0.123);
+    const leaf = group(hinge, doorWidth / 2, 0, -0.123);
+    box(leaf, 0x423a35, 0, doorHeight / 2, 0.089, doorWidth, doorHeight, 0.068, 0.012);
+    box(leaf, black, 0.397, 1.16, 0.146, 0.092, 0.238, 0.052, 0.02);
+    box(leaf, steel, 0.397, 1.16, 0.174, 0.079, 0.201, 0.011);
+    box(leaf, steel, 0.34, 0.967, 0.18, 0.173, 0.041, 0.094, 0.017);
+    kit.cylinder(leaf, steel, 0.397, 0.962, 0.141, 0.052, 0.044).rotation.x = Math.PI / 2;
+    box(leaf, steel, -0.284, 2.09, 0.174, 0.26, 0.068, 0.088);
+    kit.cable(leaf, steel, 0.012, [
+        [-0.341, 2.09, 0.211],
+        [-0.505, 2.09, 0.276],
+        [-doorWidth / 2, 2.154, 0.123]
+    ]);
+    const sign = new MeshBasicMaterial({
+        transparent: true,
+        depthWrite: false,
+        map: painted(512, 100, (ctx) => {
+            ctx.font = 'bold 53px Arial';
+            ctx.fillStyle = '#fafafa';
+            ctx.fillText('R&D CENTER', 73, 70);
+        })
+    });
+    panel(leaf, sign, 0, 1.6, 0.126, 0.74, 0.145);
+    bake(hinge, false);
+
+    // Only the view through the doorway needs a corridor. Face its surfaces
+    // inwards and remove it entirely from the closed diorama's silhouette.
+    const hall = group(front, entranceX);
+    const length = 1.15;
+    const finish = new MeshBasicMaterial({
+        map: painted(16, 256, (ctx) => {
+            const light = ctx.createLinearGradient(0, 0, 0, 256);
+            light.addColorStop(0, '#d1a779');
+            light.addColorStop(0.14, '#ffe8bb');
+            light.addColorStop(0.87, '#b19278');
+            light.addColorStop(1, '#79614d');
+            ctx.fillStyle = light;
+            ctx.fillRect(0, 0, 16, 256);
+            ctx.fillStyle = '#795c45';
+            ctx.fillRect(0, 242, 16, 14);
+        })
+    });
+    panel(hall, finish, 0, doorHeight / 2, -length, doorWidth, doorHeight);
+    for (const side of [-1, 1]) {
+        const x = (side * doorWidth) / 2;
+        const span = length - 0.136;
+        const face = panel(hall, finish, x, doorHeight / 2, -length + span / 2, span, doorHeight);
+        face.rotation.y = (-side * Math.PI) / 2;
+    }
+    panel(hall, 0xa68466, 0, 0, -length / 2, doorWidth, length).rotation.x = -Math.PI / 2;
+    panel(hall, white, 0, doorHeight, -length / 2, doorWidth, length).rotation.x = Math.PI / 2;
+    bake(hall, false);
+    // A depth-only roof keeps the short corridor behind the wall as the camera
+    // rises. It must cover oblique sight lines as well as a straight plan view.
+    const mask = panel(
+        hall,
+        new MeshBasicMaterial({ colorWrite: false }),
+        0,
+        height,
+        -length / 2,
+        width,
+        length
+    );
+    mask.rotation.x = -Math.PI / 2;
+    mask.renderOrder = -1;
+    hall.visible = false;
+
+    return (fraction: number) => {
+        const open = MathUtils.clamp(fraction, 0, 1);
+        hinge.rotation.y = (-open * Math.PI) / 2;
+        hall.visible = open > 0;
+    };
 }
 
 function windowWall(kit: Kit, wall: Group, glass: MeshBasicMaterial, blinds: boolean) {
@@ -349,7 +452,12 @@ export function createRoom(scene: Scene, kit: Kit) {
     for (const x of [-sideX, sideX]) {
         box(shell, white, x, 0.105, 0, 0.11, 0.21, depth);
     }
-    for (const z of [-endZ, endZ]) box(shell, white, 0, 0.105, z, width, 0.21, 0.12);
+    box(shell, white, 0, 0.105, endZ, width, 0.21, 0.12);
+    for (const side of [-1, 1]) {
+        const edge = side * sideX;
+        const trim = entranceX + (side * frameWidth) / 2;
+        box(shell, white, (edge + trim) / 2, 0.105, -endZ, Math.abs(edge - trim), 0.21, 0.12);
+    }
     bake(shell, false);
     const front = group(scene, 0, 0, -endZ);
     const rear = group(scene, 0, 0, endZ, Math.PI);
@@ -363,15 +471,22 @@ export function createRoom(scene: Scene, kit: Kit) {
     const roof = group(scene);
     ceiling(kit, roof);
     for (const wall of [front, rear, left, right, roof]) bake(wall, false);
+    const setEntranceOpen = entranceDoor(kit, front);
 
     const walls = group(scene);
     dividers(kit, walls);
     bake(walls);
     const floorObjects = group(scene);
-    workstations(kit, floorObjects);
+    const animated = group(scene);
+    const lift = group(animated);
+    workstations(kit, floorObjects, lift);
+    bake(lift);
     meetingArea(kit, floorObjects);
-    rearDetails(kit, floorObjects);
-    plant(kit, floorObjects, -2.615, -6.12);
+    const grow = rearDetails(kit, floorObjects, animated);
+    // Leave room for the leaf to swing past the plant in the narrow recess.
+    const corner = group(floorObjects, -2.66, 0, -6.12);
+    corner.scale.set(0.63, 0.93, 0.63);
+    plant(kit, corner, 0, 0);
     coatStand(kit, floorObjects, -2.63, -4.14);
     coatStand(kit, floorObjects, -1.46, 0.81);
     coatStand(kit, floorObjects, 1.437, 1.611, 'metal');
@@ -399,8 +514,21 @@ export function createRoom(scene: Scene, kit: Kit) {
     for (let i = 0; i < 5; i++)
         kit.ring(purifier, 0x46484b, 0, 0.797, 0, 0.044 + 0.029 * i).rotation.x = Math.PI / 2;
     kit.cylinder(purifier, 0x222528, 0, 0.803, 0, 0.104, 0.022);
-    visitorChair(kit, floorObjects);
     // The floor pass already contains static contact shadows. Keep live ones at full opacity.
     bake(floorObjects, true, kit.lighting ? 0.21 : 1);
-    return { front, rear, left, right, roof, walls, floorObjects, snowTime: snow.seconds };
+    return {
+        front,
+        setEntranceOpen,
+        rear,
+        left,
+        right,
+        roof,
+        walls,
+        floorObjects,
+        animated,
+        lift,
+        grow,
+        snowTime: snow.seconds,
+        season: snow.season
+    };
 }

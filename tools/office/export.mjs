@@ -36,17 +36,17 @@ const { createRoom } = await import('../../src/office/room.ts');
 const { parseChair, createChairs } = await import('../../src/office/chairs.ts');
 const scene = new Scene();
 const kit = createKit();
-const { walls, floorObjects } = createRoom(scene, kit);
+const { walls, floorObjects, animated } = createRoom(scene, kit);
 const chair = readFileSync(new URL('chair.glb', office));
 const chairs = createChairs(scene, { parts: await parseChair(new Uint8Array(chair).buffer) });
 scene.updateMatrixWorld(true);
 const batches = [];
 const matrix = new Matrix4();
 const round = (n) => +n.toFixed(5);
-for (const section of [walls, floorObjects, chairs.root]) {
-    for (const mesh of section.children) {
+for (const section of [walls, floorObjects, animated, chairs.root]) {
+    section.traverseVisible((mesh) => {
         if (!mesh.isInstancedMesh || mesh.material.transparent || mesh.material.isMeshBasicMaterial)
-            continue;
+            return;
         const geometry = mesh.geometry;
         const transforms = [];
         for (let i = 0; i < mesh.count; i++) {
@@ -61,6 +61,6 @@ for (const section of [walls, floorObjects, chairs.root]) {
             idx: geometry.index ? Array.from(geometry.index.array) : null,
             transforms
         });
-    }
+    });
 }
 writeFileSync(output, JSON.stringify(batches));

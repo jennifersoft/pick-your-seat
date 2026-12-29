@@ -18,11 +18,11 @@ test('사무실 시점, 13개 좌석, 창가·뒤편·중앙 이동과 게임 �
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     await page.clock.install();
     await page.goto('./');
-    expect(textures.size).toBe(0);
+    await expect(page.locator('.intro.ready')).toBeVisible({ timeout: 20_000 });
+    expect([...textures].sort()).toEqual(['desks', 'floor', 'front', 'oak', 'rear']);
     await page.getByRole('link', { name: '3D 사무실 둘러보기' }).click();
     await expect(page).toHaveURL(/#office$/);
     await expect(button('자리 번호')).toBeVisible();
-    expect([...textures].sort()).toEqual(['desks', 'floor', 'front', 'oak', 'rear']);
     await expect(page.getByRole('alert')).toHaveCount(0);
     for (const name of ['입구', '창가', '중앙석', '뒤편', '수납장', '복도', '평면', '전체']) {
         await button(name).click();
@@ -121,4 +121,37 @@ test('모바일에서 조명과 의자 직물 파일이 누락돼도 기본 재�
     await page.locator('.member-item:enabled').first().click();
     await expect(page.getByRole('button', { name: '카드 확인' })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('둘러보기에서 좌석 연출을 미리 보고 취소하거나 동작 줄이기로 중단해도 추첨하지 않는다', async ({
+    page
+}) => {
+    const time = Date.UTC(2027, 0, 2);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.clock.install({ time });
+    await page.clock.pauseAt(time + 60_000);
+    await page.goto('./#office');
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const canvas = page.locator('.tour canvas');
+    await button('자리 번호').click();
+    for (const [number, effect] of [
+        ['07', 'rndCenter'],
+        ['09', 'season']
+    ] as const) {
+        // Render the overview once to position the pins after loading or cancelling.
+        await page.clock.fastForward(50);
+        await button(number + '번 자리').click();
+        await button('입구에서 걷기').click();
+        await page.clock.fastForward(11_000);
+        await page.clock.fastForward(1_100);
+        await expect(canvas).toHaveAttribute('data-effect', effect);
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        if (number === '07') await button('자리 선택 취소').click();
+        else await page.emulateMedia({ reducedMotion: 'reduce' });
+        await expect(canvas).not.toHaveAttribute('data-effect');
+        await expect(button(number + '번 자리')).toBeVisible();
+    }
+    await expect(page.locator('.destination strong')).toHaveText('09번');
+    await button('게임 시작').click();
+    await expect(page.locator('.member-item:enabled')).toHaveCount(13, { timeout: 15_000 });
 });

@@ -67,7 +67,7 @@ export function deskPlacement({ id, desk: [x, z], facing }: Seat) {
     return { x, z, y: id === 12 ? 0.79 : 0.745, yaw: facing < 0 ? 0 : Math.PI, side };
 }
 
-export function workstations(kit: Kit, root: Group) {
+export function workstations(kit: Kit, root: Group, lift: Group) {
     const { box, contact, add } = kit;
     const surface = curvedTop();
     const bin = new CylinderGeometry(0.128, 0.082, 0.273, 24, 1, true);
@@ -76,9 +76,14 @@ export function workstations(kit: Kit, root: Group) {
         const { x, z, y, yaw, side } = deskPlacement(seat);
         const station = group(root, x, 0, z, yaw);
         contact(station, 0, 0, 2.55, 1.6);
-        add(station, surface, kit.deskTop, 0, y, 0);
+        // Only the printer desk has telescoping legs. Keep its cabinet, bin and feet fixed.
+        const moving = seat.id === 12 ? group(lift, x, 0, z, yaw) : station;
+        add(moving, surface, kit.deskTop, 0, y, 0);
         for (const offset of [-0.82, 0.82]) {
-            box(station, black, offset, y * 0.48, 0, 0.066, y - 0.065, 0.108);
+            if (moving !== station) {
+                box(station, black, offset, 0.25, 0, 0.079, 0.45, 0.12);
+                box(moving, 0x434850, offset, y - 0.32, 0, 0.066, 0.57, 0.108);
+            } else box(station, black, offset, y * 0.48, 0, 0.066, y - 0.065, 0.108);
             box(station, black, offset, 0.041, 0, 0.095, 0.066, 0.73, 0.015);
         }
         const cabinet = group(station, side * 0.725, 0, 0.47);

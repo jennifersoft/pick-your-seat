@@ -52,6 +52,10 @@ test.describe('영문 브라우저', () => {
         await page.goto('./');
         await expect(page.locator('html')).toHaveAttribute('lang', 'en');
         await button(page, 'Start').click();
+        await expect(page.locator('.game-board canvas')).toHaveAttribute('data-desks', {
+            timeout: 20_000
+        });
+        await page.clock.fastForward(50); // Reduced motion starts the game on the first paint.
         const unseated = page.locator('.member-item:enabled');
         await expect(unseated).toHaveCount(13, { timeout: 15_000 });
         const card = page.getByRole('dialog', { name: 'Seat card' });

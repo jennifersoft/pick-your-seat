@@ -33,6 +33,9 @@ test('이동 중, 카드가 열렸을 때, 확인 후에 새로고침해도 같�
     await page.clock.pauseAt(now + 60000);
     await page.goto('./');
     await button(page, '시작하기').click();
+    const canvas = page.locator('.game-board canvas');
+    await expect(canvas).toHaveAttribute('data-desks', { timeout: 20_000 });
+    await page.clock.fastForward(50); // Reduced motion starts the game on the first paint.
     const first = page.locator('[data-name="david"]');
     await expect(first).toBeEnabled({ timeout: 15_000 });
     await button(page, '음소거').click();
@@ -45,7 +48,6 @@ test('이동 중, 카드가 열렸을 때, 확인 후에 새로고침해도 같�
             Math.random = random;
         }
     });
-    const canvas = page.locator('.game-board canvas');
     await expect(canvas).toHaveAttribute('data-walker', 'david');
     await page.reload();
     await expect(canvas).toHaveAttribute('data-walker', 'david', { timeout: 15_000 });

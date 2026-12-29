@@ -1,10 +1,7 @@
 export default {
     language: '언어',
-    welcome: [
-        '3층 R&D에 오신 것을 환영합니다.',
-        '자리 뽑기를 할 시간이 되었군요.',
-        '이번엔 어떤 자리에 앉게 될까요?'
-    ],
+    event: '3층 R&D 자리 뽑기',
+    welcome: '올해 내 자리는\n어디일까?',
     start: '시작하기',
     tour: '3D 사무실 둘러보기',
     home: '시작 화면으로',
@@ -35,6 +32,7 @@ export default {
     seat: (number: string) => `${number}번`,
     wondering: '어디에 앉게 될까요?',
     result: { before: '', after: ' 자리에 앉았어요!' },
+    showCard: '카드 보기',
     skip: '이동 건너뛰기',
     next: '다음 멤버',
     results: '결과 보기'

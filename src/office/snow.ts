@@ -1,4 +1,4 @@
-import { MeshBasicMaterial } from 'three';
+import { MeshBasicMaterial, type Texture } from 'three';
 import { painted } from './surfaces';
 
 // A single winter treeline spans the whole wall, including the gaps between panes.
@@ -55,11 +55,64 @@ function winterView() {
     });
 }
 
+// A single greyscale canopy keeps the same trunks and sunlit branches in all
+// three warm seasons. Leave gaps to see the pine ridge farther down the hill.
+function canopy() {
+    return painted(1280, 208, (ctx) => {
+        let seed = 73;
+        const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+        ctx.lineCap = 'round';
+        for (let x = 0; x < 1320; x += 58 + 50 * random()) {
+            const y = 90 + 64 * random();
+            ctx.strokeStyle = '#373737';
+            ctx.lineWidth = 5;
+            ctx.beginPath();
+            ctx.moveTo(x + 9, 212);
+            ctx.quadraticCurveTo(x - 5, y + 55, x, y);
+            ctx.stroke();
+            for (const offset of [-1, 1, -0.5, 0.5, 0]) {
+                const bx = x + offset * (32 + 15 * random());
+                const by = y + Math.abs(offset) * 34 - 12 * random();
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(x, by + 30);
+                ctx.quadraticCurveTo(bx, by + 15, bx, by);
+                ctx.stroke();
+
+                const shade = ctx.createLinearGradient(0, by - 26, 0, by + 22);
+                shade.addColorStop(0, '#fafafa');
+                shade.addColorStop(0.52, '#bfbfbf');
+                shade.addColorStop(1, '#686868');
+                ctx.fillStyle = shade;
+                ctx.beginPath();
+                for (let j = 0; j < 30; j++) {
+                    const angle = random() * Math.PI * 2;
+                    const r = Math.sqrt(random()) * 22;
+                    const cx = bx + r * Math.cos(angle) * 1.3;
+                    const cy = by + r * Math.sin(angle) * 0.78;
+                    ctx.moveTo(cx, cy);
+                    ctx.arc(cx, cy, 4 + random() * 9, 0, Math.PI * 2);
+                }
+                ctx.fill();
+            }
+        }
+    });
+}
+
 export function snowyWindows() {
     const seconds = { value: 0 };
+    const season = { value: -1 };
     const glass = new MeshBasicMaterial({ map: winterView() });
+    // Tours and games with reduced motion need only the original winter texture.
+    const foliage = { value: null as Texture | null };
+    glass.onBeforeRender = () => {
+        if (season.value > 0) foliage.value ??= canopy();
+    };
+    glass.addEventListener('dispose', () => foliage.value?.dispose());
     glass.onBeforeCompile = (shader) => {
         shader.uniforms.snowTime = seconds;
+        shader.uniforms.season = season;
+        shader.uniforms.foliage = foliage;
         // Project through the existing instanced glass. The sashes, blinds and
         // furniture occlude the flakes without a transparent overlay or extra passes.
         const varying = 'varying vec3 vPane;\n';
@@ -73,6 +126,8 @@ export function snowyWindows() {
         shader.fragmentShader =
             varying +
             `uniform float snowTime;
+            uniform float season;
+            uniform sampler2D foliage;
 
             float snowfall(vec2 p, float density, float speed, float radius) {
                 float t = snowTime * speed;
@@ -103,8 +158,34 @@ export function snowyWindows() {
                 float midSnow = snowfall(pane + ray * 0.26, 4.8, 0.26, 0.015);
                 float nearSnow = snowfall(pane + ray * 0.09, 2.9, 0.42, 0.025);
                 float flakes = 0.55 * farSnow + 0.95 * midSnow + 0.88 * nearSnow;
-                diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), min(flakes, 1.0));`
+                vec3 winter = mix(diffuseColor.rgb, vec3(1.0), min(flakes, 1.0));
+                if (season > 0.0 && season < 0.86) {
+                    float summer = smoothstep(0.29, 0.40, season);
+                    float autumn = smoothstep(0.52, 0.63, season);
+                    float warm = smoothstep(0.04, 0.16, season) * (1.0 - smoothstep(0.74, 0.86, season));
+                    vec3 sky = mix(vec3(1.0, 0.76, 0.87), vec3(0.20, 0.79, 1.0), summer);
+                    sky = mix(sky, vec3(1.0, 0.65, 0.28), autumn);
+                    vec3 hills = mix(diffuseColor.rgb, sky, 0.52);
+                    vec3 shadow = mix(vec3(0.74, 0.036, 0.16), vec3(0.01, 0.17, 0.047), summer);
+                    vec3 sunlit = mix(vec3(1.0, 0.71, 0.87), vec3(0.41, 0.92, 0.13), summer);
+                    shadow = mix(shadow, vec3(0.66, 0.018, 0.003), autumn);
+                    sunlit = mix(sunlit, vec3(1.0, 0.66, 0.024), autumn);
+                    vec4 bough = texture2D(foliage, skyUv - ray * vec2(0.022, 0.13));
+                    vec3 leaves = mix(shadow, sunlit, bough.r);
+                    leaves = mix(vec3(0.10, 0.047, 0.024), leaves, smoothstep(0.05, 0.13, bough.r));
+                    vec3 view = mix(hills, leaves, bough.a);
+
+                    // Petals in spring, russet leaves in autumn. Nothing crosses the glass.
+                    vec2 gust = pane + ray * 0.09;
+                    gust.x += 0.28 * sin(gust.y * 2.0 + season * 9.0);
+                    float drift = snowfall(gust * vec2(0.88, 1.4), 3.1, 0.58, 0.043);
+                    vec3 particle = mix(vec3(1.0, 0.89, 0.97), vec3(0.89, 0.068, 0.004), autumn);
+                    view = mix(view, particle, drift * (1.0 - summer + autumn));
+                    diffuseColor.rgb = mix(winter, view, warm);
+                } else {
+                    diffuseColor.rgb = winter;
+                }`
             );
     };
-    return { glass, seconds };
+    return { glass, seconds, season };
 }

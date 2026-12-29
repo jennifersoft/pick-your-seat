@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import type { Card } from '@/components/types';
-import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
+import { computed, onMounted, onUnmounted, useTemplateRef } from 'vue';
 import { useSceneStore } from '@/stores/scene';
 import { playSound } from '@/audio';
 import { locale } from '@/i18n';
@@ -8,30 +8,20 @@ import { cardMessages } from '@/i18n/cards';
 
 const { closeCardLayer } = useSceneStore();
 const sound = new Audio('./sound/card-slide-left.wav');
-const props = defineProps<{ card: Card; delay: number }>();
+const props = defineProps<{ card: Card }>();
 const copy = computed(() => cardMessages[locale.value]);
 const content = computed(() => copy.value.cards[props.card]);
-const show = ref(false);
 const cardButton = useTemplateRef('cardButton');
-let showTimer: number;
 onMounted(() => {
-    showTimer = window.setTimeout(async () => {
-        show.value = true;
-        void playSound(sound);
-        await nextTick();
-        cardButton.value?.focus({ preventScroll: true });
-    }, props.delay);
+    void playSound(sound);
+    cardButton.value?.focus({ preventScroll: true });
 });
-onUnmounted(() => {
-    window.clearTimeout(showTimer);
-    sound.pause();
-});
+onUnmounted(() => sound.pause());
 </script>
 
 <template>
     <div
         class="background-glass"
-        :class="{ show }"
         role="dialog"
         aria-modal="true"
         :aria-label="copy.dialog"
@@ -43,7 +33,6 @@ onUnmounted(() => {
             <button
                 ref="cardButton"
                 :aria-label="copy.confirmLabel"
-                :disabled="!show"
                 @click="closeCardLayer"
                 @keydown.esc="closeCardLayer"
             >
@@ -63,10 +52,6 @@ onUnmounted(() => {
     place-items: center;
     background: #16161055;
     z-index: 10;
-    visibility: hidden;
-}
-.show {
-    visibility: visible;
 }
 .card {
     container-type: inline-size;
@@ -163,7 +148,7 @@ span {
     }
 }
 @media (prefers-reduced-motion: no-preference) {
-    .show .card {
+    .card {
         animation: slide 0.26s ease-out;
     }
 }

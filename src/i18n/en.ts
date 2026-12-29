@@ -2,11 +2,8 @@ import type ko from './ko';
 
 export default {
     language: 'Language',
-    welcome: [
-        'Welcome to R&D on the third floor!',
-        'Time to draw seats.',
-        'Where will you sit this time?'
-    ],
+    event: 'R&D Seat Draw · 3F',
+    welcome: 'Where will you\nsit this year?',
     start: 'Start',
     tour: 'Explore the 3D office',
     home: 'Back to start',
@@ -37,6 +34,7 @@ export default {
     seat: (number: string) => number,
     wondering: 'Where will you sit?',
     result: { before: 'You got seat ', after: '!' },
+    showCard: 'Show card',
     skip: 'Skip walk',
     next: 'Next member',
     results: 'View results'

@@ -43,7 +43,7 @@ type DeskProfile = {
     screens: DeskDisplays;
     input: DeskInput;
     items: [item: Accessory, x: number, z: number, yaw?: number][];
-    floor?: 'dog' | 'tower' | 'backpack';
+    floor?: 'dog' | 'tower' | 'backpack' | 'visitorChair';
 } & (
     | { laptop: 'open-left' | 'open-center'; laptopApp: Screen }
     | { laptop?: 'closed-left' | 'closed-center' | 'closed-right' | 'vertical'; laptopApp?: never }
@@ -91,7 +91,8 @@ export const deskProfiles: Record<MemberName, DeskProfile> = {
             ['binders', 0.806, -0.273],
             ['calendar', 0.773, 0.05, -0.24],
             ['mug', 0.844, 0.286]
-        ]
+        ],
+        floor: 'visitorChair'
     },
     alvin: {
         screens: { monitors: 1, stand: 'black', apps: ['trace'] },

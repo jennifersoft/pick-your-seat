@@ -5,9 +5,15 @@ import { useSceneStore } from '@/stores/scene';
 import { messages } from '@/i18n';
 import { seats as locations } from '@/office/layout';
 import type { createViewer } from '@/office/viewer';
-import { MemberStep, memberLabel, seatNumber } from './types';
+import { MemberStep, memberLabel, seatNumber, type Card } from './types';
 
-const emit = defineEmits<{ ready: []; unavailable: [reload?: boolean] }>();
+const props = defineProps<{ intro: boolean }>();
+const emit = defineEmits<{
+    painted: [];
+    ready: [];
+    unavailable: [reload?: boolean];
+    effect: [card: Card | null];
+}>();
 const store = useSceneStore();
 const {
     currentPlayerNameOrNull: player,
@@ -30,24 +36,36 @@ onMounted(async () => {
         const { createViewer, loadOffice } = await import('@/office/viewer');
         loaded = true;
         if (!canvas.value) return;
-        const office = await loadOffice();
-        if (!canvas.value) return;
+        const preview = props.intro;
+        const office = await loadOffice(preview);
+        if (!canvas.value) {
+            office.lighting?.dispose();
+            return;
+        }
         viewer = createViewer(
             canvas.value,
             Array.from(pins.value!.querySelectorAll('[data-seat]')),
             office,
             {
                 seats: seats.value,
+                intro: preview,
+                onFirstFrame: () => emit('painted'),
+                onEffect: (card) => emit('effect', card),
                 onFinale: () => (view.value = 'overview'),
                 pendingSeat: store.cardOrNull ? goingSeatIndex.value : undefined
             }
         );
+        if (preview) {
+            await office.prepareCharacters();
+            if (!canvas.value) return;
+        }
         if (finished.value) viewer.finishGame();
-        if (walking.value) startWalk();
+        if (walking.value) startWalk(true);
         else if (view.value !== 'overview') viewer.switchView(view.value);
         playCelebration(celebrationStart.value);
         emit('ready');
     } catch (cause) {
+        if (!canvas.value) return;
         console.warn('3D 사무실을 불러오지 못했습니다.', cause);
         // Unlike model requests, failed module imports may be cached for this document.
         emit('unavailable', !loaded);
@@ -61,9 +79,9 @@ function switchTo(next: 'overview' | 'plan') {
     viewer?.switchView(next);
 }
 
-function startWalk() {
+function startWalk(resuming = false) {
     const seat = locations[goingSeatIndex.value];
-    if (seat && player.value) viewer?.walk(seat, player.value, store.seatDown);
+    if (seat && player.value) viewer?.walk(seat, player.value, store.seatDown, resuming);
 }
 
 function playCelebration(start: number | null) {
@@ -79,9 +97,19 @@ watch(playerStep, (step) => {
             switchTo(view.value);
         }
     } else if (step === MemberStep.Finding) startWalk();
-    else if (step === MemberStep.Found) viewer?.finishWalk();
 });
+// A skip commits the seat synchronously. Start its close-up before Vue mounts the card.
+watch(
+    playerStep,
+    (step) => {
+        if (step === MemberStep.Found) viewer?.finishWalk();
+    },
+    { flush: 'sync' }
+);
 defineExpose({
+    pointIntro: (x: number, y: number) => viewer?.pointIntro(x, y),
+    setIntroProgress: (progress: number) => viewer?.setIntroProgress(progress),
+    skipEffect: () => viewer?.skipEffect(),
     groupPhoto: () => (store.playYear === null ? undefined : viewer?.groupPhoto(store.playYear))
 });
 </script>
@@ -89,7 +117,7 @@ defineExpose({
 <template>
     <section class="game-board" :aria-label="messages.office">
         <canvas ref="room" :aria-label="messages.map" @webglcontextlost="emit('unavailable')" />
-        <div ref="pins">
+        <div ref="pins" :class="{ hidden: intro }">
             <div
                 v-for="{ id, name } in places"
                 :key="id"
@@ -106,7 +134,7 @@ defineExpose({
             </div>
         </div>
     </section>
-    <nav :aria-label="messages.officeViews">
+    <nav v-if="!intro" v-show="!store.cardOrNull" :aria-label="messages.officeViews">
         <button
             :disabled="walking"
             :aria-pressed="view === 'overview'"
@@ -200,8 +228,9 @@ canvas[data-finale] + div {
         0 3px 10px #21190048;
 }
 /* Keep labels clear of the character and the desk as it appears. */
+.hidden,
 .pin:not([style]),
-canvas[data-revealing] + div .pin,
+canvas[data-effect] + div .pin,
 canvas[data-walker] + div .pin {
     visibility: hidden;
 }

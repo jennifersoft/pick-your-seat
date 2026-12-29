@@ -1,6 +1,7 @@
 import { Group } from 'three';
 import type { MemberName } from '@/components/types';
 import { deskProfiles } from './deskProfiles';
+import { visitorChair } from './fixtures';
 import { black, frame, group, steel, white, type Kit } from './model';
 
 function dogCorner(kit: Kit, floor: Group, side: number) {
@@ -32,11 +33,6 @@ function dogCorner(kit: Kit, floor: Group, side: number) {
         ring(tray, 0x7ee1da, x, 0.096, 0, 0.066).rotation.x = Math.PI / 2;
         cylinder(tray, 0xb3ebe4, x, 0.095, 0, 0.057, 0.002);
     }
-
-    const gate = group(floor, side * 0.983, 0, 1.041);
-    for (const y of [0.023, 0.55]) box(gate, white, 0, y, 0, 0.03, 0.038, 0.56);
-    for (let i = -4; i <= 4; i++)
-        cylinder(gate, white, 0, 0.274, 0.067 * i, Math.abs(i) === 4 ? 0.014 : 0.008, 0.548);
 }
 
 function tower(kit: Kit, floor: Group, side: number) {
@@ -93,6 +89,7 @@ export function createFloorSetup(
     // Keep the chair entrance free, whichever side the cabinet is on.
     const floor = new Group();
     if (item === 'dog') dogCorner(kit, floor, cabinetSide);
+    else if (item === 'visitorChair') visitorChair(kit, floor, cabinetSide);
     else if (item === 'tower') tower(kit, floor, cabinetSide);
     else backpack(kit, floor, cabinetSide, name);
     kit.bake(floor);

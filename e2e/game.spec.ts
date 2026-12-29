@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 
+const entranceLeadMs = 1700;
+
 // Physical IDs run down the left column, down the right column, then to the printer.
 const seatNumbers = ['13', '12', '11', '10', '09', '08', '01', '02', '03', '04', '05', '06', '07'];
 const cards = [
@@ -24,6 +26,16 @@ async function pauseGameClock(page: Page) {
     const time = Date.UTC(2026, 0, 2);
     await page.clock.install({ time });
     await page.clock.pauseAt(time + 60_000);
+}
+
+async function startWithPausedClock(page: Page) {
+    await page.getByRole('button', { name: '시작하기', exact: true }).click();
+    await expect(page.locator('.game-board canvas')).toHaveAttribute('data-desks', {
+        timeout: 20_000
+    });
+    await page.clock.fastForward(50); // Paint the office before starting the camera move.
+    await page.clock.fastForward(850);
+    await page.clock.fastForward(50); // Redraw the settled camera and seat labels.
 }
 
 async function drawFirstEmptySeat(page: Page, name: string) {
@@ -173,7 +185,7 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 오프라인 좌
     const canvas = page.locator('.game-board canvas');
     await expect(start).toBeVisible();
     await expect(page.getByText('2D로 시작')).toHaveCount(0);
-    await start.click();
+    await startWithPausedClock(page);
     await expect(canvas).toBeVisible();
     await expect(page.locator('[data-seat]')).toHaveText(seatNumbers);
     await expect(members).toHaveCount(13);
@@ -187,7 +199,8 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 오프라인 좌
     async function drawMember(name: string, i: number) {
         const member = page.locator(`button[data-name="${name}"]`);
         await member.click();
-        await page.clock.fastForward(1300);
+        await page.clock.fastForward(1300 + (i === 0 ? entranceLeadMs : 0));
+        await expect(canvas).not.toHaveAttribute('data-entrance');
         await expect(button('평면')).toBeDisabled();
         await expect(seated).toHaveCount(i);
         await expect(canvas).toHaveAttribute('data-walker', name);
@@ -211,11 +224,19 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 오프라인 좌
         desks[id] = name;
         await expect(canvas).toHaveAttribute('data-desks', desks.join(','));
         await expect(canvas).toHaveAttribute('data-revealing', name);
+        await expect(canvas).toHaveAttribute('data-effect', cards[id]);
         expect(assigned.has(id)).toBe(false);
         assigned.add(id);
+        // The desk finishes appearing before the close-up ends, in either office view.
         await page.clock.fastForward(1100);
         await expect(canvas).not.toHaveAttribute('data-revealing');
+        await expect(canvas).toHaveAttribute('data-effect', cards[id]);
+        await expect(pin).toBeHidden();
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        await page.clock.fastForward(1320); // 2.4 seconds plus one animation frame.
+        await expect(canvas).not.toHaveAttribute('data-effect');
         const card = button('카드 확인');
+        await expect(card).toBeFocused();
         await expect(card.locator('img')).toHaveAttribute(
             'src',
             './card/' + cards[id] + '.svg?art'
@@ -343,18 +364,27 @@ test('착석 5초 이후에도 동작을 이어가고 동작 줄이기를 켜면
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await pauseGameClock(page);
     await page.goto('./');
-    await button('시작하기').click();
+    await startWithPausedClock(page);
     const member = page.locator('[data-name="david"]');
+    const canvas = page.locator('.game-board canvas');
     await expect(member).toBeEnabled();
     await member.click();
+    await page.clock.fastForward(800);
+    await expect(canvas).toHaveAttribute('data-entrance', 'opening');
+    await changeMotion('reduce');
+    await page.clock.fastForward(50);
+    await expect(canvas).not.toHaveAttribute('data-entrance');
+    await changeMotion('no-preference');
+    await page.clock.fastForward(50);
+    await expect(canvas).not.toHaveAttribute('data-entrance');
+    await expect(canvas).toHaveAttribute('data-walker', 'david');
     await button('이동 건너뛰기').click();
-    await page.clock.fastForward(1100);
+    await button('카드 보기').click();
     await button('카드 확인').click();
     await button('다음 멤버').click();
 
     // Keep snow out of the image comparison so only the seated member can move.
     await button('평면').click();
-    const canvas = page.locator('.game-board canvas');
     async function expectDeskMotion(baseline: Buffer) {
         // A member can rest for up to 3.4 s between gestures. Sample across that gap.
         for (let i = 0; i < 6; i++) {
@@ -382,11 +412,18 @@ test('카드를 닫은 뒤 한 번만 사무실과 패널에서 함께 기뻐하
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await pauseGameClock(page);
     await page.goto('./');
-    await button('시작하기').click();
+    await startWithPausedClock(page);
     await drawFirstEmptySeat(page, 'david');
     const portrait = await checkCharacter(page, 'david');
     const office = page.locator('.game-board canvas');
+    await page.clock.fastForward(1300);
+    await expect(office).toHaveAttribute('data-entrance', 'entering');
     await button('이동 건너뛰기').click();
+    await expect(office).not.toHaveAttribute('data-entrance');
+    await expect(office).not.toHaveAttribute('data-walker');
+    await expect(office).toHaveAttribute('data-effect', 'independent');
+    await page.clock.fastForward(2500);
+    await expect(button('카드 확인')).toBeFocused();
     // Leave the card open longer than the entire reaction.
     await page.clock.fastForward(3500);
     await expect(office).not.toHaveAttribute('data-celebrating');
@@ -432,7 +469,7 @@ test('작은 화면의 멤버 패널은 동작 줄이기를 따르고 3D 연결�
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await pauseGameClock(page);
     await page.goto('./');
-    await page.getByRole('button', { name: '시작하기' }).click();
+    await startWithPausedClock(page);
     const member = page.locator('[data-name="potato"]');
     await expect(member).toBeEnabled();
     await member.click();
@@ -442,6 +479,7 @@ test('작은 화면의 멤버 패널은 동작 줄이기를 따르고 3D 연결�
     await expect(skip).toBeInViewport({ ratio: 1 });
     const first = await portrait.screenshot();
     await page.clock.fastForward(320);
+    await expect(page.locator('.game-board canvas')).not.toHaveAttribute('data-entrance');
     expect((await portrait.screenshot()).equals(first)).toBe(true);
 
     await portrait.dispatchEvent('webglcontextlost');
@@ -453,37 +491,99 @@ test('작은 화면의 멤버 패널은 동작 줄이기를 따르고 3D 연결�
     await expect(page.locator('.pin[data-member="potato"]')).toHaveCount(1);
     await expect(page.locator('.game-board canvas')).toHaveAttribute('data-desks', /potato/);
     await expect(page.locator('.game-board canvas')).not.toHaveAttribute('data-revealing');
-    await page.clock.fastForward(1100);
-    await page.getByRole('button', { name: '카드 확인' }).click();
+    await expect(page.locator('.game-board canvas')).not.toHaveAttribute('data-effect');
+    await expect(page.getByRole('button', { name: '카드 보기' })).toHaveCount(0);
+    const confirm = page.getByRole('button', { name: '카드 확인' });
+    await expect(confirm).toBeFocused();
+    await confirm.click();
     const confirmed = await portrait.screenshot();
     await page.clock.fastForward(600);
     await expect(page.locator('.game-board canvas')).not.toHaveAttribute('data-celebrating');
     expect((await portrait.screenshot()).equals(confirmed)).toBe(true);
 });
 
-test('걸음걸이가 다른 두 멤버가 13번 자리에 같은 시간에 도착한다', async ({ page }) => {
+test('새 게임마다 첫 멤버가 문을 열고 입체와 평면 모두 13번 자리에 같은 시간에 도착한다', async ({
+    page
+}) => {
     await pauseGameClock(page);
     await page.goto('./');
     const canvas = page.locator('.game-board canvas');
     for (const name of ['potato', 'albert']) {
-        await page.getByRole('button', { name: '시작하기' }).click();
+        await startWithPausedClock(page);
+        const plan = page.getByRole('button', { name: '평면', exact: true });
+        if (name === 'albert') await plan.click();
         await drawFirstEmptySeat(page, name);
         await expect(canvas).toHaveAttribute('data-walker', name);
+        await page.clock.fastForward(200);
+        await expect(canvas).toHaveAttribute('data-entrance', 'approach');
+        await page.clock.fastForward(600);
+        await expect(canvas).toHaveAttribute('data-entrance', 'opening');
+        await page.clock.fastForward(500);
+        await expect(canvas).toHaveAttribute('data-entrance', 'entering');
+        await page.clock.fastForward(1100);
+        await expect(canvas).toHaveAttribute('data-entrance', 'closing');
+        await page.clock.fastForward(600);
+        await expect(canvas).not.toHaveAttribute('data-entrance');
+        await expect(plan).toHaveAttribute('aria-pressed', String(name === 'albert'));
+        await expect(page.locator('.pin[data-member]')).toHaveCount(0);
         // The longest walk includes a sidestep and finishes settling at 10.6 s.
-        await page.clock.fastForward(10500);
+        await page.clock.fastForward(entranceLeadMs + 10500 - 3000);
         await expect(canvas).toHaveAttribute('data-walker', name);
         await page.clock.fastForward(200);
         await expect(canvas).not.toHaveAttribute('data-walker');
         await expect(page.locator('[data-seat="0"]')).toHaveAttribute('data-member', name);
+        await expect(canvas).toHaveAttribute('data-effect', 'independent');
+        const show = page.getByRole('button', { name: '카드 보기' });
+        await expect(show).toBeFocused();
+        if (name === 'potato') await show.click();
+        else await page.keyboard.press('Escape');
+        await expect(canvas).not.toHaveAttribute('data-effect');
+        await expect(canvas).not.toHaveAttribute('data-revealing');
+        await expect(page.getByRole('dialog')).toContainText('은둔자');
+        const confirm = page.getByRole('button', { name: '카드 확인' });
+        await expect(confirm).toBeFocused();
+        await confirm.click();
+        await expect(plan).toHaveAttribute('aria-pressed', String(name === 'albert'));
+        await expect(page.locator('.member-action strong')).toHaveText('13번');
+        await expect(page.getByRole('button', { name: '다음 멤버' })).toBeFocused();
         // Reloading would restore this assignment. End the round before testing the same seat.
-        await page.clock.fastForward(1100);
-        await page.getByRole('button', { name: '카드 확인' }).click();
         page.once('dialog', (dialog) => dialog.accept());
         await page.getByRole('button', { name: '시작 화면으로' }).click();
     }
 });
 
-test('모바일에서 3D 재시도 시 착석한 멤버와 이동 중인 멤버의 자리를 유지한다', async ({ page }) => {
+test('첫 입장 도중 3D를 복구하거나 새로고침해도 문을 다시 열지 않고 같은 자리에 한 번만 앉는다', async ({
+    page
+}) => {
+    await pauseGameClock(page);
+    await page.goto('./');
+    await startWithPausedClock(page);
+    const canvas = page.locator('.game-board canvas');
+    await drawFirstEmptySeat(page, 'david');
+    await page.clock.fastForward(1300);
+    await expect(canvas).toHaveAttribute('data-entrance', 'entering');
+    await canvas.dispatchEvent('webglcontextlost');
+    await page.getByRole('button', { name: '다시 시도' }).click();
+    await expect(canvas).toHaveAttribute('data-walker', 'david', { timeout: 15_000 });
+    await page.clock.fastForward(800);
+    await expect(canvas).not.toHaveAttribute('data-entrance');
+    await page.reload();
+    await expect(canvas).toHaveAttribute('data-walker', 'david', { timeout: 15_000 });
+    await page.clock.fastForward(800);
+    await expect(canvas).not.toHaveAttribute('data-entrance');
+    await page.getByRole('button', { name: '이동 건너뛰기' }).click();
+    await page.clock.fastForward(2500);
+    await expect(page.getByRole('dialog')).toContainText('은둔자');
+    await page.getByRole('button', { name: '카드 확인' }).click();
+    await page.clock.fastForward(13000);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('.pin[data-member]')).toHaveCount(1);
+    await expect(page.locator('[data-seat="0"]')).toHaveAttribute('data-member', 'david');
+});
+
+test('모바일에서 이동 및 자리 연출 중 3D 연결이 끊겨도 배정을 유지하고 카드를 한 번만 연다', async ({
+    page
+}) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await pauseGameClock(page);
     await page.goto('./#office');
@@ -495,6 +595,7 @@ test('모바일에서 3D 재시도 시 착석한 멤버와 이동 중인 멤버�
     await page.locator('[data-name="yoha"]').click();
     await button('이동 건너뛰기').click();
     await page.clock.fastForward(1100);
+    await button('카드 보기').click();
     await button('카드 확인').click();
     await checkCharacter(page, 'yoha');
     const id = await yoha.getAttribute('data-seat');
@@ -516,12 +617,29 @@ test('모바일에서 3D 재시도 시 착석한 멤버와 이동 중인 멤버�
     await expect(canvas).not.toHaveAttribute('data-revealing');
     await button('이동 건너뛰기').click();
     await page.clock.fastForward(1100);
+    const davidId = id === '0' ? 1 : 0;
+    await expect(canvas).toHaveAttribute('data-effect', cards[davidId]);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await canvas.dispatchEvent('webglcontextlost');
+    await expect(button('카드 확인')).toBeFocused();
+    await expect(button('카드 확인').locator('img')).toHaveAttribute(
+        'src',
+        './card/' + cards[davidId] + '.svg?art'
+    );
     await button('카드 확인').click();
+    await expect(page.getByRole('alert')).toContainText('WebGL 2');
+    await button('다시 시도').click();
+    restored[davidId] = 'david';
+    await expect(canvas).toHaveAttribute('data-desks', restored.join(','));
+    await expect(canvas).not.toHaveAttribute('data-effect');
+    await page.clock.fastForward(2500);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('.member-action strong')).toHaveText(seatNumbers[davidId] + '번');
     await button('다음 멤버').click();
     await expect(yoha).toBeVisible();
     await expect(page.locator('.pin[data-member="david"]')).toHaveAttribute(
         'data-seat',
-        id === '0' ? '1' : '0'
+        String(davidId)
     );
     await expect(page.locator('.member-item:disabled')).toHaveCount(2);
     await expect(page.locator('.member-item:enabled')).toHaveCount(11);
@@ -554,12 +672,12 @@ test('옆자리 멤버가 착석하면 먼저 앉은 멤버가 인사하고 카�
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await pauseGameClock(page);
     await page.goto('./');
-    await button('시작하기').click();
+    await startWithPausedClock(page);
     await drawFirstEmptySeat(page, 'david');
     await button('이동 건너뛰기').click();
     await expect(canvas).toHaveAttribute('data-desks', /^david,/);
     await expect(canvas).not.toHaveAttribute('data-neighbors');
-    await page.clock.fastForward(1100);
+    await button('카드 보기').click();
     await button('카드 확인').click();
     await button('다음 멤버').click();
 
@@ -568,6 +686,8 @@ test('옆자리 멤버가 착석하면 먼저 앉은 멤버가 인사하고 카�
     await button('이동 건너뛰기').click();
     await expect(canvas).toHaveAttribute('data-desks', /^david,potato,/);
     await expect(canvas).toHaveAttribute('data-neighbors', '0');
+    await page.clock.fastForward(2500);
+    await expect(button('카드 확인')).toBeFocused();
     // Reading the card should not use up the greeting.
     await page.clock.fastForward(3500);
     await button('카드 확인').click();

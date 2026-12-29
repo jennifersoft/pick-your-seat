@@ -1,4 +1,14 @@
-import { CatmullRomCurve3, CylinderGeometry, Vector3, type Group } from 'three';
+import {
+    CatmullRomCurve3,
+    CylinderGeometry,
+    DoubleSide,
+    InstancedMesh,
+    MathUtils,
+    Matrix4,
+    MeshStandardMaterial,
+    Vector3,
+    type Group
+} from 'three';
 import { ParametricGeometry } from 'three/addons/geometries/ParametricGeometry.js';
 import { group, white, frame, steel, black, timber, darkWood, type Kit } from './model';
 
@@ -97,6 +107,93 @@ export function plant(kit: Kit, parent: Group, x: number, z: number, rear = fals
             );
         }
     }
+    return { blade, soil: new Vector3(x, y + h + 0.005, z) };
+}
+
+// The rear palm's leaflets share one geometry, even after the furniture is batched.
+// Bend each from its attachment point, with a travelling wave across the canopy.
+function palmBreeze(furniture: Group, blade: ParametricGeometry) {
+    const batch = furniture.children.find(
+        (part): part is InstancedMesh => part instanceof InstancedMesh && part.geometry === blade
+    )!;
+    const rest = batch.instanceMatrix.array.slice();
+    const transform = new Matrix4();
+    const tilt = new Matrix4();
+    return (t: number) => {
+        const strength = MathUtils.smoothstep(t, 0, 0.19) * (1 - MathUtils.smoothstep(t, 0.6, 1));
+        if (!strength) batch.instanceMatrix.array.set(rest);
+        else {
+            for (let i = 0; i < batch.count; i++) {
+                transform.fromArray(rest, i * 16);
+                const m = transform.elements;
+                const phase = t * tau * 3 - m[12] * 4 + m[13] * 3 - m[14] * 2;
+                const bend = 0.43 * Math.sin(phase) + 0.14 * Math.sin(phase * 1.7);
+                batch.setMatrixAt(i, transform.multiply(tilt.makeRotationZ(bend * strength)));
+            }
+        }
+        batch.instanceMatrix.needsUpdate = true;
+    };
+}
+
+export function sprout(
+    kit: Kit,
+    furniture: Group,
+    animated: Group,
+    { blade, soil }: ReturnType<typeof plant>
+) {
+    // Leave the centre of the pot clear for the palm canes. Open the leaves
+    // towards the aisle, one a little later than the other.
+    const shoot = group(animated, soil.x - 0.075, soil.y, soil.z - 0.16, 0.32);
+    shoot.visible = false;
+    const stem = group(shoot);
+    const height = 0.56;
+    kit.add(stem, new CylinderGeometry(0.011, 0.019, height, 10), 0x87bd34, 0, height / 2, 0);
+    const leaf = new ParametricGeometry(
+        (u, v, out) => {
+            const fold = 1 - v * 2;
+            const arc = Math.sin(u * Math.PI);
+            out.set(0.34 * u, arc * (0.068 + fold ** 2 * 0.04), 0.112 * arc ** 0.72 * fold);
+        },
+        14,
+        8
+    );
+    const buds = [-1, 1].map((side) => {
+        const bud = group(stem, 0, height, 0);
+        const material = new MeshStandardMaterial({
+            color: side === 1 ? 0x9bea39 : 0xc1ef45,
+            emissive: 0x284703,
+            side: DoubleSide
+        });
+        const face = group(bud);
+        face.rotation.x = -0.66;
+        kit.add(face, leaf, material, 0, 0, 0);
+        const rib = Array.from({ length: 8 }, (_, i) => {
+            const u = i / 8;
+            return [0.34 * u, 0.068 * Math.sin(u * Math.PI), 0] as [number, number, number];
+        });
+        kit.cable(face, 0xe7fc9f, 0.005, rib);
+        kit.bake(bud, false);
+        return { bud, side };
+    });
+    let sway: ReturnType<typeof palmBreeze> | undefined;
+    return (t: number) => {
+        // The room batches the furniture after creating the fixtures.
+        sway ??= palmBreeze(furniture, blade);
+        sway(t);
+        const rise = MathUtils.smoothstep(t, 0.15, 0.49) * (1 - MathUtils.smoothstep(t, 0.83, 1));
+        shoot.visible = rise > 0;
+        if (!shoot.visible) return;
+        shoot.scale.setScalar(rise);
+        stem.rotation.x = -0.23;
+        stem.rotation.z = 0.08 + 0.09 * Math.sin(t * tau * 2);
+        for (const { bud, side } of buds) {
+            const time = t - side * 0.036;
+            const open = MathUtils.smoothstep(time, 0.33, 0.6);
+            const size = 0.18 + 0.82 * open;
+            bud.scale.set(side * size, size, size);
+            bud.rotation.z = side * (1.42 - 1.02 * open + 0.09 * Math.sin(time * tau * 3));
+        }
+    };
 }
 
 export function coatStand(
@@ -155,8 +252,10 @@ export function coatStand(
 }
 
 // Continuous bucket seat with splayed wooden legs and thin crossed steel braces.
-export function visitorChair(kit: Kit, parent: Group) {
-    const chair = group(parent, 4.675, 0, -2.116, Math.PI * 0.53);
+export function visitorChair(kit: Kit, floor: Group, side: number) {
+    // Face Albert, with the top of the backrest just inside the window sill.
+    const chair = group(floor, side * 0.67, 0, 1.045, side * 1.35);
+    chair.scale.set(0.95, 1, 0.95);
     const profile = new CatmullRomCurve3([
         new Vector3(0.12, 0.43, -0.249),
         new Vector3(0.224, 0.452, -0.17),
@@ -177,8 +276,8 @@ export function visitorChair(kit: Kit, parent: Group) {
         28,
         32
     );
-    kit.add(chair, shell, 0xe2d655, 0, 0, 0);
-    kit.contact(chair, 0, 0, 0.96, 0.85);
+    kit.add(chair, shell, 0xb8de39, 0, 0, 0);
+    kit.contact(floor, chair.position.x, chair.position.z, 0.56, 0.56);
     for (const dx of [-1, 1])
         for (const dz of [-1, 1]) {
             const foot = new Vector3(dx * 0.186, 0.013, dz * 0.186);
@@ -199,5 +298,6 @@ export function visitorChair(kit: Kit, parent: Group) {
                 0.0045
             );
             kit.cylinder(chair, black, foot.x, 0.012, foot.z, 0.018, 0.021);
+            kit.contact(chair, foot.x, foot.z, 0.08, 0.08);
         }
 }

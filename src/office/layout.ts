@@ -23,12 +23,14 @@ export const entranceGlass = [
     0.018,
     glassDepth
 ] as const;
+const printerFront = [-1.11, 1.085, 0.09, 1.14] as const;
+const printerBack = [-1.11, 3.64, 0.09, 0.58] as const;
 export const fixedWalls = [
     [-dividerX, -endZ + panelDepth / 2, 0.084, panelDepth],
     [0, 0.535, 2.31, 0.09],
     [1.11, 2.24, 0.09, 3.38],
-    [-1.11, 1.085, 0.09, 1.14],
-    [-1.11, 3.64, 0.09, 0.58],
+    printerFront,
+    printerBack,
     [0, 3.9, 2.31, 0.09]
 ] as const;
 export const crossDividers = [-4.24, 0, 4.24];
@@ -71,6 +73,29 @@ export const seats: Seat[] = [
     seat(11, 4.79, -1, 5.61),
     seat(12, 1.23, -1, 2.43)
 ];
+
+// The entry is on the aisle side of the desk, opposite its drawer. Paired
+// workstations use a single gap between partitions, even when facing apart.
+export function seatEntrance(seat: Seat) {
+    const side = Math.sign(seat.desk[0]);
+    if (!side) {
+        return {
+            x: printerFront[0],
+            start: printerFront[1] + printerFront[3] / 2,
+            end: printerBack[1] - printerBack[3] / 2
+        };
+    }
+    const x = side * dividerX;
+    const [front, middle, rear] = partitions(side);
+    if (seat.opening < front[0]) {
+        if (side > 0) return { x, start: entranceRack.z + 0.24, end: front[0], wrapRack: true };
+        return { x, start: entranceGlass[1] + entranceGlass[3] / 2, end: front[0] };
+    }
+    if (seat.opening > rear[1]) return { x, start: rear[1], end: endZ - 0.06 };
+    return seat.opening < 0
+        ? { x, start: front[1], end: middle[0] }
+        : { x, start: middle[1], end: rear[0] };
+}
 
 export function routeTo(seat: Seat): Point[] {
     const aisle = 2.12;

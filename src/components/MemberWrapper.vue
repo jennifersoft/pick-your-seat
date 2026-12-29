@@ -7,7 +7,12 @@ import MemberList from './MemberList.vue';
 import MemberAction from './MemberAction.vue';
 import FinishModal from './FinishModal.vue';
 
-defineProps<{ disabled: boolean; capture: () => HTMLCanvasElement | undefined }>();
+const emit = defineEmits<{ skipEffect: [] }>();
+defineProps<{
+    disabled: boolean;
+    playingEffect: boolean;
+    capture: () => HTMLCanvasElement | undefined;
+}>();
 const store = useSceneStore();
 const seated = computed(() => store.seats.filter(Boolean).length);
 const ready = computed(() => store.playerStep === MemberStep.Ready);
@@ -16,10 +21,7 @@ const panel = useTemplateRef('panel');
 // Keep keyboard navigation in the panel as the card or the previous action disappears.
 watch(
     [() => store.playerStep, () => store.cardOrNull],
-    ([step, card]) => {
-        if (!card && step !== MemberStep.Finding)
-            panel.value?.querySelector<HTMLButtonElement>('button:enabled')?.focus();
-    },
+    () => panel.value?.querySelector<HTMLButtonElement>('button:enabled')?.focus(),
     { flush: 'post' }
 );
 </script>
@@ -48,7 +50,12 @@ watch(
         </header>
         <FinishModal v-if="ready && store.seatsFull" :disabled="disabled" :capture="capture" />
         <MemberList v-else-if="ready" :disabled="disabled" />
-        <MemberAction v-show="!ready" :disabled="disabled" />
+        <MemberAction
+            v-show="!ready"
+            :disabled="disabled"
+            :playing-effect="playingEffect"
+            @skip-effect="emit('skipEffect')"
+        />
     </aside>
 </template>
 

@@ -16,12 +16,14 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { NAMES, type MemberName } from '@/components/types';
+import { EVENT_CARD, NAMES, type Card, type MemberName } from '@/components/types';
 import { seats } from './layout';
 import { deskProfiles } from './deskProfiles';
 import { group, type Kit } from './model';
 import type { WalkPose } from './walk';
 import type { Reaction } from './welcome';
+import { createSeatGesture } from './seatGesture';
+import { createEntranceStep } from './entranceStep';
 import castUrl from './members.glb?url';
 
 let pending: Promise<Cast> | undefined;
@@ -153,6 +155,8 @@ export async function parseCharacters(buffer: ArrayBuffer) {
         const aim = new Quaternion();
         const angles = new Euler(0, 0, 0, 'YXZ');
         let looking = false;
+        let gesture: ReturnType<typeof createSeatGesture> | undefined;
+        let entrance: ReturnType<typeof createEntranceStep> | undefined;
         let waving: AnimationAction | undefined;
         let current: AnimationClip | undefined;
 
@@ -163,6 +167,8 @@ export async function parseCharacters(buffer: ArrayBuffer) {
             overlay?: { clip: AnimationClip; progress: number; weight: number }
         ) {
             // The mixer can skip unchanged keys. Always start from the baked pose.
+            entrance?.restore();
+            gesture?.restore();
             if (looking) {
                 head.quaternion.copy(originalHead);
                 forearm.quaternion.copy(originalForearm);
@@ -216,10 +222,14 @@ export async function parseCharacters(buffer: ArrayBuffer) {
             : [];
         const point = new Vector3();
 
-        function pose(state: WalkPose, seatId: number, elapsedMs: number) {
+        function pose(state: WalkPose, seatId: number, elapsedMs: number, entry = 1) {
             root.position.copy(state.position);
             root.rotation.y = state.yaw;
             sample(walks[seatId]!, elapsedMs / 1000, state);
+            if (entry < 1) {
+                entrance ??= createEntranceStep(mesh.skeleton);
+                entrance.play(root, entry, state.beat);
+            }
             shadow.scale.setScalar(1 - state.settle * 0.45);
             for (const { mark, bone } of feet) {
                 root.worldToLocal(bone.getWorldPosition(point));
@@ -298,6 +308,18 @@ export async function parseCharacters(buffer: ArrayBuffer) {
         }
 
         let active = false;
+        function reactToSeat(seatId: number, card: Card, t: number) {
+            active = t > 0 && t < 1;
+            if (active && card === EVENT_CARD.INDEPENDENT) {
+                sample(stretch.normal, t * stretch.normal.duration);
+                return;
+            }
+            atDesk(seatId, 0);
+            if (!active) return;
+            gesture ??= createSeatGesture(mesh.skeleton);
+            gesture.play(card, seats[seatId]!.facing, t);
+        }
+
         function finale(seatId: number, seconds: number) {
             const turn = seatId === 12 ? turnWave.high : turnWave.normal;
             const clip = seats[seatId]!.facing === 1 ? frontWave : turn;
@@ -369,10 +391,14 @@ export async function parseCharacters(buffer: ArrayBuffer) {
             mesh,
             contacts,
             pose,
+            enter(state: WalkPose, seatId: number, t: number) {
+                pose(state, seatId, 0, t);
+            },
             sit,
             duration,
             greet,
             confirm,
+            reactToSeat,
             celebrate,
             finale,
             atDesk,

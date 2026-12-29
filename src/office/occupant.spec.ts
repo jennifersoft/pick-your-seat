@@ -2,10 +2,12 @@
 import { readFile } from 'node:fs/promises';
 import { Box3, Scene, Vector3 } from 'three';
 import { beforeAll, expect, it } from 'vitest';
-import { NAMES } from '@/components/types';
+import { EVENT_CARD, NAMES } from '@/components/types';
+import { SEATS_CARD } from '@/stores/scene';
 import { deskProfiles } from './deskProfiles';
 import { inputTargets, seats } from './layout';
 import { parseCharacters, type Cast, type Occupant } from './occupant';
+import { deskLift } from './seatTiming';
 import { createWalk } from './walk';
 import { planNeighbors, reactionAt } from './welcome';
 
@@ -196,6 +198,64 @@ it.each([6, 12])('좌석 ID %i에서 13명의 당첨 동작은 발을 고정하�
         expect(Math.max(...offsets().map(Math.abs))).toBeLessThan(0.005);
     }
     expect(reactions.size).toBe(NAMES.length);
+});
+
+it('자리 연출은 같은 시각에 같은 자세를 만들고 도중에 끝내도 원래 착석 자세로 돌아간다', () => {
+    for (const { id, facing } of seats) {
+        const actor = createOccupant(new Scene(), NAMES[id]!);
+        const walk = createWalk(seats[id]!);
+        actor.sit(walk.sample(walk.duration), id);
+        actor.atDesk(id, 0);
+        const rest = poseOf(actor);
+        const card = SEATS_CARD[id]!;
+        actor.reactToSeat(id, card, 0.5);
+        const peak = poseOf(actor);
+        const gaze = actor.mesh.skeleton.getBoneByName('Head')!.getWorldDirection(new Vector3());
+        if (card === EVENT_CARD.SUN) {
+            const side = facing === 1 ? 'L' : 'R';
+            const wrist = joint(actor, 'Hand' + side);
+            const eyes = joint(actor, 'Blink');
+            expect(wrist.y).toBeGreaterThan(eyes.y);
+            expect(wrist.distanceTo(eyes)).toBeLessThan(0.2);
+            expect(palmNormal(actor, side).y).toBeLessThan(-0.6);
+            expect(gaze.x).toBeGreaterThan(0.3);
+        } else if (card === EVENT_CARD.INDEPENDENT) {
+            for (const hand of ['HandL', 'HandR'])
+                expect(joint(actor, hand).y).toBeGreaterThan(joint(actor, 'Blink').y);
+        } else if (card === EVENT_CARD.SEASON) expect(gaze.x).toBeLessThan(-0.8);
+        else if (card === EVENT_CARD.TREE) expect(gaze.x).toBeGreaterThan(0.8);
+
+        actor.reactToSeat(id, card, 0.5);
+        expect(poseOf(actor)).toEqual(peak);
+        actor.atDesk(id, 0);
+        expect(poseOf(actor)).toEqual(rest);
+        actor.reactToSeat(id, card, 0.8);
+        actor.reactToSeat(id, card, 1);
+        expect(poseOf(actor)).toEqual(rest);
+    }
+});
+
+it('물방울을 피할 때 무릎이 상판 아래에 머물고 높이 조절 책상은 양손이 따라간다', () => {
+    const actor = createOccupant(new Scene(), 'david');
+    for (const id of [7, 12]) {
+        const walk = createWalk(seats[id]!);
+        actor.sit(walk.sample(walk.duration), id);
+        const pelvis = joint(actor, 'Pelvis');
+        for (let frame = 0; frame <= 60; frame++) {
+            const t = frame / 60;
+            actor.reactToSeat(id, SEATS_CARD[id]!, t);
+            expect(joint(actor, 'Pelvis').distanceTo(pelvis)).toBeLessThan(0.005);
+            for (const side of ['L', 'R']) {
+                if (id === 7) {
+                    expect(joint(actor, 'Shin' + side).y).toBeLessThan(0.6);
+                    if (t === 0.5) expect(joint(actor, 'Shoe' + side).y).toBeGreaterThan(0.21);
+                } else {
+                    const hand = joint(actor, 'Hand' + side);
+                    expect(Math.abs(hand.y - deskLift(t) - 0.895)).toBeLessThan(0.012);
+                }
+            }
+        }
+    }
 });
 
 it('13명이 각 좌석으로 걸어갈 때 코너에서도 양 발목이 교차하지 않는다', () => {

@@ -6,7 +6,8 @@ import { useSceneStore } from '@/stores/scene';
 import { messages } from '@/i18n';
 import type { createPortrait, PortraitMotion } from '@/office/portrait';
 
-const props = defineProps<{ disabled: boolean }>();
+const emit = defineEmits<{ skipEffect: [] }>();
+const props = defineProps<{ disabled: boolean; playingEffect: boolean }>();
 const store = useSceneStore();
 const {
     currentPlayerNameOrNull: player,
@@ -83,6 +84,14 @@ onUnmounted(release);
         </div>
         <button v-if="finding" class="secondary" :disabled="disabled" @click="store.seatDown">
             {{ messages.skip }}
+        </button>
+        <button
+            v-else-if="playingEffect"
+            class="primary"
+            @click="emit('skipEffect')"
+            @keydown.esc="emit('skipEffect')"
+        >
+            {{ messages.showCard }}
         </button>
         <button v-else class="primary" :disabled="!!cardOrNull" @click="store.confirmAndNext">
             {{ seatsFull ? messages.results : messages.next }}

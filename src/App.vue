@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { defineAsyncComponent, onUnmounted, ref } from 'vue';
-import IntroScene from '@/scene/IntroScene.vue';
+import { defineAsyncComponent, onUnmounted, ref, watch } from 'vue';
 import OfficeScene from '@/scene/OfficeScene.vue';
 import TourStatus from '@/components/TourStatus.vue';
 import { initLocale } from '@/i18n';
@@ -18,6 +17,13 @@ const OfficeTour = defineAsyncComponent({
 });
 const tour = ref(location.hash === '#office');
 if (!tour.value) store.restoreGame();
+// Keep the preview's WebGL scene when starting a new round. Returning home
+// or resuming a saved draw needs a clean room with the correct occupants.
+const round = ref(0);
+watch(sceneStep, (step) => {
+    if (step === SceneStep.Intro || store.seats.some(Boolean) || store.currentPlayerNameOrNull)
+        round.value++;
+});
 function syncLocation() {
     initLocale();
     tour.value = location.hash === '#office';
@@ -33,8 +39,7 @@ onUnmounted(() => {
 <template>
     <div id="main">
         <OfficeTour v-if="tour && sceneStep === SceneStep.Intro" />
-        <IntroScene v-else-if="SceneStep.Intro === sceneStep" />
-        <OfficeScene v-else-if="SceneStep.Office === sceneStep" />
+        <OfficeScene v-else :key="round" />
     </div>
 </template>
 

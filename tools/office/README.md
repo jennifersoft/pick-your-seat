@@ -2,6 +2,15 @@
 
 Blender 5.3의 Cycles로 고정 가구 주변의 빛과 그림자를 미리 계산합니다. 게임은 [저장된 이미지](../../src/office/lighting)를 사용하므로 일반적인 개발과 배포에는 Blender가 필요하지 않습니다. 캐릭터와 착석 후 나타나는 개인 장비는 조명 계산에서 제외합니다.
 
+## 시작 화면의 빈 사무실
+
+사무실 모습이 바뀌면 프로젝트 루트에서 아래 명령으로 [시작 화면 이미지](../../src/assets/intro/office.webp)를 갱신합니다. Playwright의 Chromium으로 빌드된 사무실 둘러보기 화면을 열어 좌석 번호와 배경, 그림자 효과를 제외한 1790×1540 WebP를 저장합니다. 3D 화면과 위치가 일치하도록 가장자리의 투명한 여백도 유지합니다.
+
+```sh
+npm run build
+node tools/office/intro-poster.mjs
+```
+
 ## 조명과 나뭇결 다시 만들기
 
 저장소 루트에서 `npm ci` 후 실행합니다. Blender가 PATH에 없다면 `blender`를 실행 파일 경로로 바꾸세요.

@@ -100,6 +100,22 @@ async function checkDownloads(page: Page) {
     await expect(link).toHaveAttribute('download', 'jennifer-rnd-seats-2026.png');
     expect((await link.getAttribute('href')) === original).toBe(true);
     expect((await preview.getAttribute('src')) === original).toBe(true);
+    const language = page.getByRole('combobox', { name: '좌석표 언어' });
+    await language.selectOption('en');
+    const english = await downloadChart('jennifer-rnd-seats-en-2026.png', 872, 672);
+    expect(english === original).toBe(false);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ko');
+    const open = page.getByRole('button', { name: '미리보기', exact: true });
+    await expect(open).toBeInViewport({ ratio: 1 });
+    await open.click();
+    const dialog = page.getByRole('dialog', { name: '좌석 배치도 미리보기' });
+    await expect(dialog.getByRole('listitem')).toHaveCount(13);
+    expect((await dialog.locator('img').getAttribute('src')) === english).toBe(true);
+    await dialog.getByRole('button', { name: '확대' }).click();
+    await expect(dialog.getByRole('button', { name: '화면에 맞추기' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(open).toBeFocused();
 }
 
 test('입체 시점은 출입문과 생수대 쪽 폭이 같고 회전 후에도 등각 구도로 초기화된다', async ({
@@ -271,6 +287,7 @@ test('3D 사무실에서 13명 추첨, 자리별 카드 확인, 오프라인 좌
         }
     );
     await page.context().setOffline(false);
+    page.once('dialog', (dialog) => dialog.accept());
     await button('게임 다시하기').click();
     await expect(start).toBeVisible();
     await page.clock.fastForward(1000);
@@ -418,9 +435,9 @@ test('작은 화면의 멤버 패널은 동작 줄이기를 따르고 3D 연결�
 
 test('걸음걸이가 다른 두 멤버가 13번 자리에 같은 시간에 도착한다', async ({ page }) => {
     await pauseGameClock(page);
+    await page.goto('./');
     const canvas = page.locator('.game-board canvas');
     for (const name of ['potato', 'albert']) {
-        await page.goto('./');
         await page.getByRole('button', { name: '시작하기' }).click();
         await drawFirstEmptySeat(page, name);
         await expect(canvas).toHaveAttribute('data-walker', name);
@@ -430,6 +447,11 @@ test('걸음걸이가 다른 두 멤버가 13번 자리에 같은 시간에 도�
         await page.clock.fastForward(200);
         await expect(canvas).not.toHaveAttribute('data-walker');
         await expect(page.locator('[data-seat="0"]')).toHaveAttribute('data-member', name);
+        // Reloading would restore this assignment. End the round before testing the same seat.
+        await page.clock.fastForward(1100);
+        await page.getByRole('button', { name: '카드 확인' }).click();
+        page.once('dialog', (dialog) => dialog.accept());
+        await page.getByRole('button', { name: '시작 화면으로' }).click();
     }
 });
 

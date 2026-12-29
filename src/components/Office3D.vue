@@ -7,7 +7,7 @@ import { seats as locations } from '@/office/layout';
 import type { createViewer } from '@/office/viewer';
 import { MemberStep, memberLabel, seatNumber } from './types';
 
-const emit = defineEmits<{ ready: []; unavailable: [] }>();
+const emit = defineEmits<{ ready: []; unavailable: [reload?: boolean] }>();
 const store = useSceneStore();
 const {
     currentPlayerNameOrNull: player,
@@ -25,8 +25,11 @@ const view = ref<'overview' | 'plan'>('overview');
 let viewer: ReturnType<typeof createViewer> | undefined;
 
 onMounted(async () => {
+    let loaded = false;
     try {
         const { createViewer, loadOffice } = await import('@/office/viewer');
+        loaded = true;
+        if (!canvas.value) return;
         const office = await loadOffice();
         if (!canvas.value) return;
         viewer = createViewer(
@@ -45,7 +48,8 @@ onMounted(async () => {
         emit('ready');
     } catch (cause) {
         console.warn('3D 사무실을 불러오지 못했습니다.', cause);
-        emit('unavailable');
+        // Unlike model requests, failed module imports may be cached for this document.
+        emit('unavailable', !loaded);
     }
 });
 onUnmounted(() => viewer?.dispose());

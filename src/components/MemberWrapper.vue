@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, useTemplateRef, watch } from 'vue';
 import { MemberStep, NAMES } from './types';
 import { useSceneStore } from '@/stores/scene';
 import { messages } from '@/i18n';
@@ -11,10 +11,21 @@ defineProps<{ disabled: boolean }>();
 const store = useSceneStore();
 const seated = computed(() => store.seats.filter(Boolean).length);
 const ready = computed(() => store.playerStep === MemberStep.Ready);
+const panel = useTemplateRef('panel');
+
+// Keep keyboard navigation in the panel as the card or the previous action disappears.
+watch(
+    [() => store.playerStep, () => store.cardOrNull],
+    ([step, card]) => {
+        if (!card && step !== MemberStep.Finding)
+            panel.value?.querySelector<HTMLButtonElement>('button:enabled')?.focus();
+    },
+    { flush: 'post' }
+);
 </script>
 
 <template>
-    <aside class="member-wrapper">
+    <aside ref="panel" class="member-wrapper">
         <header>
             <div>
                 <h2>

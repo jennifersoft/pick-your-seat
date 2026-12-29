@@ -2,18 +2,32 @@
 import { defineAsyncComponent, onUnmounted, ref } from 'vue';
 import IntroScene from '@/scene/IntroScene.vue';
 import OfficeScene from '@/scene/OfficeScene.vue';
+import TourStatus from '@/components/TourStatus.vue';
+import { initLocale } from '@/i18n';
 import { useSceneStore } from '@/stores/scene';
 import { storeToRefs } from 'pinia';
 import { SceneStep } from '@/components/types';
 
-const { sceneStep } = storeToRefs(useSceneStore());
-const OfficeTour = defineAsyncComponent(() => import('@/scene/OfficeTour.vue'));
+const store = useSceneStore();
+const { sceneStep } = storeToRefs(store);
+const OfficeTour = defineAsyncComponent({
+    loader: () => import('@/scene/OfficeTour.vue'),
+    loadingComponent: TourStatus,
+    errorComponent: TourStatus,
+    timeout: 20_000
+});
 const tour = ref(location.hash === '#office');
-function syncTour() {
+if (!tour.value) store.restoreGame();
+function syncLocation() {
+    initLocale();
     tour.value = location.hash === '#office';
 }
-window.addEventListener('hashchange', syncTour);
-onUnmounted(() => window.removeEventListener('hashchange', syncTour));
+window.addEventListener('hashchange', syncLocation);
+window.addEventListener('popstate', syncLocation);
+onUnmounted(() => {
+    window.removeEventListener('hashchange', syncLocation);
+    window.removeEventListener('popstate', syncLocation);
+});
 </script>
 
 <template>

@@ -8,10 +8,16 @@ import { useSceneStore } from '@/stores/scene';
 import MemberWrapper from '@/components/MemberWrapper.vue';
 import CardLayer from '@/components/CardLayer.vue';
 import Office3D from '@/components/Office3D.vue';
+import SoundToggle from '@/components/SoundToggle.vue';
 
 const store = useSceneStore();
 const { cardOrNull, currentPlayerNameOrNull, playerStep } = storeToRefs(store);
-const room = ref<'loading' | 'ready' | 'error'>('loading');
+const room = ref<'loading' | 'ready' | 'error' | 'reload'>('loading');
+
+function retry() {
+    if (room.value === 'reload') window.location.reload();
+    else room.value = 'loading';
+}
 
 function leave() {
     if (store.seats.some(Boolean) || currentPlayerNameOrNull.value) {
@@ -50,13 +56,20 @@ onUnmounted(() => {
                     <svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7" /></svg>
                 </button>
                 <h1 v-show="playerStep !== MemberStep.Finding">R&amp;D CENTER <small>3F</small></h1>
+                <SoundToggle class="sound" />
             </header>
-            <div v-if="room === 'error'" class="message" role="alert">
+            <div v-if="room === 'error' || room === 'reload'" class="message" role="alert">
                 <strong>{{ messages.officeError }}</strong>
                 <p>{{ messages.officeHelp }}</p>
-                <button @click="room = 'loading'">{{ messages.retry }}</button>
+                <button @click="retry">
+                    {{ room === 'reload' ? messages.reload : messages.retry }}
+                </button>
             </div>
-            <Office3D v-else @ready="room = 'ready'" @unavailable="room = 'error'" />
+            <Office3D
+                v-else
+                @ready="room = 'ready'"
+                @unavailable="room = $event ? 'reload' : 'error'"
+            />
             <p v-if="room === 'loading'" class="message" role="status">
                 {{ messages.officeLoading }}
             </p>
@@ -87,6 +100,7 @@ header {
     position: absolute;
     top: 24px;
     left: 28px;
+    right: 28px;
     display: flex;
     align-items: center;
     gap: 14px;
@@ -121,6 +135,9 @@ header button {
 }
 header button:hover {
     background: #fff0cb;
+}
+.sound {
+    margin-left: auto;
 }
 svg {
     width: 20px;
@@ -168,6 +185,7 @@ svg {
     header {
         top: 10px;
         left: 12px;
+        right: 12px;
         gap: 8px;
     }
     h1 {

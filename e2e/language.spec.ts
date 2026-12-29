@@ -69,6 +69,7 @@ test.describe('영문 브라우저', () => {
             if (i === 0) await page.keyboard.press('Escape');
             else await button(page, 'Got it').click();
             await expect(page.locator('.member-action p')).toHaveText(/^You got seat \d\d!$/);
+            await expect(button(page, i === 12 ? 'View results' : 'Next member')).toBeFocused();
             if (i === 12) await page.context().setOffline(true);
             await button(page, i === 12 ? 'View results' : 'Next member').click();
         }
@@ -88,8 +89,33 @@ test.describe('영문 브라우저', () => {
             );
         }
         await expect(button(page, 'Print')).toBeInViewport();
+        const language = page.getByRole('combobox', { name: 'Chart language' });
+        const original = await link.getAttribute('href');
+        await language.selectOption('ko');
+        await expect(link).toHaveAttribute('download', 'jennifer-rnd-seats-entrance-ko-2027.png');
+        expect((await link.getAttribute('href')) === original).toBe(false);
+        await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+        await button(page, 'Preview').click();
+        const preview = page.getByRole('dialog', { name: 'Seating chart preview' });
+        await expect(preview.getByRole('listitem').last()).toBeInViewport();
+        await button(page, 'Close preview').click();
+        await expect(preview).toHaveCount(0);
+        await language.selectOption('en');
+        expect((await link.getAttribute('href')) === original).toBe(true);
         await page.context().setOffline(false);
+        page.once('dialog', (dialog) => dialog.dismiss());
         await button(page, 'Play again').click();
+        await expect(button(page, 'Play again')).toBeVisible();
+        const pins = page.locator('.pin[data-member]');
+        const names = await pins.allTextContents();
+        expect(names).toHaveLength(13);
+        await page.reload();
+        await expect(pins).toHaveCount(13);
+        expect(await pins.allTextContents()).toEqual(names);
+        await expect(link).toHaveAttribute('download', 'jennifer-rnd-seats-2027.png');
+        page.once('dialog', (dialog) => dialog.accept());
+        await button(page, 'Play again').click();
+        await page.reload();
         await expect(button(page, 'Start')).toBeVisible();
     });
 });

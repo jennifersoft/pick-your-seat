@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { playSound } from '@/audio';
-import { locale, messages } from '@/i18n';
+import { locale, messages, type Locale } from '@/i18n';
 import { chartMessages } from '@/i18n/charts';
 import { createSeatChart, type ChartView } from '@/office/seatChart';
 import { useSceneStore } from '@/stores/scene';
+import ChartPreview from './ChartPreview.vue';
 
 const store = useSceneStore();
 const copy = computed(() => chartMessages[locale.value]);
@@ -13,29 +14,49 @@ const basenames = {
     entrance: 'jennifer-rnd-seats-entrance'
 };
 const view = ref<ChartView>('shared');
+const language = ref<Locale>(locale.value);
+const previewOpen = ref(false);
 const charts = ref<Partial<Record<ChartView, string>>>({});
 const chart = computed(() => charts.value[view.value]);
+const filename = computed(() => {
+    const suffix = language.value === locale.value ? '' : `-${language.value}`;
+    return `${basenames[view.value]}${suffix}-${store.playYear}.png`;
+});
 function prepareChart(next: ChartView) {
     view.value = next;
     if (charts.value[next]) return;
     try {
-        charts.value[next] = createSeatChart(store.seats, next, locale.value);
+        charts.value[next] = createSeatChart(store.seats, next, language.value);
     } catch (cause) {
         console.error(copy.value.error, cause);
     }
 }
 // The preview, download and print share the same PNG, including its drawn labels.
-watch(
-    locale,
-    () => {
-        charts.value = {};
-        prepareChart(view.value);
-    },
-    { immediate: true }
-);
+function refreshCharts() {
+    charts.value = {};
+    prepareChart(view.value);
+}
+watch(language, refreshCharts, { immediate: true });
+
+// A restored result may be drawn before the first frame has loaded the chart font.
+onMounted(async () => {
+    const font = '700 16px Pretendard';
+    if (document.fonts.check(font)) return;
+    try {
+        await document.fonts.load(font);
+    } catch {
+        // The initial PNG remains usable with the fallback font when offline.
+        return;
+    }
+    if (store.seatsFull) refreshCharts();
+});
 
 function printChart() {
     window.print();
+}
+
+function restart() {
+    if (window.confirm(copy.value.confirmRestart)) store.reset();
 }
 
 const sound = new Audio('./sound/applause-clapping.wav');
@@ -56,18 +77,33 @@ onUnmounted(() => sound.pause());
                 {{ format.label }}
             </button>
         </div>
-        <template v-if="chart">
-            <div class="preview">
+        <div class="options">
+            <label>
+                <span>{{ copy.language }}</span>
+                <select v-model="language" :aria-label="copy.language">
+                    <option v-for="(name, key) in copy.languages" :key="key" :value="key">
+                        {{ name }}
+                    </option>
+                </select>
+            </label>
+            <button
+                v-if="chart"
+                class="preview"
+                :aria-label="copy.open"
+                aria-haspopup="dialog"
+                @click="previewOpen = true"
+            >
                 <img :src="chart" :alt="copy.preview" />
-            </div>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6" />
+                </svg>
+                <span>{{ copy.open }}</span>
+            </button>
+        </div>
+        <template v-if="chart">
             <p class="hint" aria-live="polite">{{ copy.formats[view].hint }}</p>
             <div class="actions">
-                <a
-                    class="primary"
-                    :href="chart"
-                    :download="`${basenames[view]}-${store.playYear}.png`"
-                    >{{ copy.download }}</a
-                >
+                <a class="primary" :href="chart" :download="filename">{{ copy.download }}</a>
                 <button
                     v-if="view === 'entrance'"
                     class="print"
@@ -83,12 +119,13 @@ onUnmounted(() => sound.pause());
             <Teleport v-if="view === 'entrance'" to="body">
                 <img class="entrance-print" :src="chart" alt="" />
             </Teleport>
+            <ChartPreview v-if="previewOpen" :src="chart" @close="previewOpen = false" />
         </template>
         <template v-else>
             <p role="alert">{{ copy.error }}</p>
             <button class="primary" @click="prepareChart(view)">{{ messages.retry }}</button>
         </template>
-        <button class="secondary" @click="store.reset">{{ copy.restart }}</button>
+        <button class="secondary" @click="restart">{{ copy.restart }}</button>
     </section>
 </template>
 
@@ -129,24 +166,78 @@ onUnmounted(() => sound.pause());
 .views button[aria-pressed='false']:hover {
     background: #ffffff13;
 }
-.views button:focus-visible {
+.views button:focus-visible,
+.options :focus-visible {
     outline: 2px solid #ffcb6c;
-    outline-offset: 1px;
+    outline-offset: -2px;
 }
 .hint {
     color: #c7c8c0;
     font-size: 13px;
     line-height: 1.4;
 }
-.preview {
-    width: min(100%, 48cqh);
-    aspect-ratio: 872 / 672;
-    display: grid;
+.options {
+    display: flex;
+    flex-direction: column;
     align-items: center;
+    gap: 12px;
+    width: 100%;
+    font-size: 14px;
+}
+label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    color: #e1e2db;
+}
+select,
+.preview {
+    cursor: pointer;
+    color: #fffefa;
+    font: inherit;
+    font-weight: 500;
+    border-radius: 20px;
+    border: 1px solid #ffffff47;
+    background: #232522;
+    min-height: 38px;
+}
+select {
+    padding-inline: 12px;
+    color-scheme: dark;
+}
+.preview {
+    width: min(100%, 42cqh);
+    aspect-ratio: 872 / 672;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    position: relative;
+    border: none;
+    border-radius: 10px;
+    background: #fffefa;
+    cursor: zoom-in;
 }
 .preview img {
     width: 100%;
     border-radius: 10px;
+}
+.preview span {
+    display: none;
+}
+.preview svg {
+    position: absolute;
+    right: 4px;
+    bottom: 4px;
+    background: #232522;
+    border-radius: 50%;
+    padding: 4px;
+    width: 26px;
+    height: 26px;
+}
+.preview:hover svg {
+    color: #ffcb6c;
 }
 .actions {
     width: 100%;
@@ -174,7 +265,7 @@ onUnmounted(() => sound.pause());
 .print span {
     font-weight: 700;
 }
-.print svg {
+svg {
     width: 18px;
     height: 18px;
     fill: none;
@@ -192,17 +283,44 @@ h3 {
     font-size: 21px;
     font-weight: 700;
     word-break: keep-all;
-    margin-bottom: 10px;
 }
 p {
     font-size: 14px;
     color: #ffe6be;
 }
-@container (max-height: 510px) {
+@container (max-height: 580px) {
     .finish {
         gap: 8px;
     }
+    .options {
+        gap: 8px;
+        flex-direction: row;
+    }
+    label,
     .preview {
+        flex: 1;
+    }
+    .preview {
+        aspect-ratio: auto;
+        border-radius: 20px;
+        border: 1px solid #ffffff47;
+        background: transparent;
+    }
+    .preview span {
+        display: inline;
+    }
+    .preview svg {
+        position: static;
+        padding: 0;
+        width: 18px;
+        height: 18px;
+    }
+    select {
+        width: 100%;
+        padding-inline: 8px;
+    }
+    label span,
+    .preview img {
         display: none;
     }
     h3 {
@@ -225,18 +343,31 @@ p {
         display: none;
     }
     .views button,
+    .options,
     .hint {
         font-size: 12px;
     }
+    .options {
+        gap: 4px;
+    }
+    select {
+        padding-inline: 4px;
+    }
 }
-@container (max-height: 285px) {
+@container (max-height: 315px) {
     h3 {
         display: none;
     }
 }
-@container (max-height: 230px) {
+@container (max-height: 300px) {
+    .views {
+        padding: 2px;
+    }
     .hint {
         display: none;
+    }
+    .finish {
+        gap: 4px;
     }
 }
 .entrance-print {

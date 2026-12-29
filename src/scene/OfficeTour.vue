@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef } from 'vue';
 import { seatNumber } from '@/components/types';
+import TourStatus from '@/components/TourStatus.vue';
 import { locale, messages } from '@/i18n';
 import { tourMessages } from '@/i18n/tour';
 import { useSceneStore } from '@/stores/scene';
@@ -68,10 +69,11 @@ onUnmounted(() => viewer?.dispose());
 </script>
 
 <template>
-    <main class="tour" :class="{ inside: !overhead }">
+    <TourStatus v-if="error" :error="error" />
+    <main v-else class="tour" :class="{ inside: !overhead }">
         <section class="stage">
             <canvas ref="room" :aria-label="tour.office" @webglcontextlost="error = true" />
-            <div class="pins" ref="pins" v-show="overhead && numbers && !error">
+            <div class="pins" ref="pins" v-show="overhead && numbers">
                 <button
                     v-for="place in seats"
                     :key="place.id"
@@ -91,22 +93,17 @@ onUnmounted(() => viewer?.dispose());
             <h1>R&amp;D CENTER <small>3F</small></h1>
             <button
                 class="control numbers"
-                v-if="overhead && ready && !error"
+                v-if="overhead && ready"
                 :aria-pressed="numbers"
                 @click="toggleNumbers"
             >
                 <svg viewBox="0 0 24 24"><path d="M10 4 7 20m10-16-3 16M4 9h16M3 15h16" /></svg>
                 {{ tour.seats }}
             </button>
-            <button class="control start" v-if="!error" @click="startGame">{{ tour.start }}</button>
+            <button class="control start" @click="startGame">{{ tour.start }}</button>
         </header>
 
-        <div v-if="error" class="warning" role="alert">
-            <strong>{{ tour.error }}</strong>
-            <p>{{ messages.officeHelp }}</p>
-            <a href="#">{{ tour.returnHome }}</a>
-        </div>
-        <div v-else-if="!ready" class="warning" role="status">{{ messages.officeLoading }}</div>
+        <div v-if="!ready" class="warning" role="status">{{ messages.officeLoading }}</div>
         <template v-else>
             <div class="tools control">
                 <button
@@ -362,8 +359,7 @@ footer p {
     padding: 4px 12px 4px 18px;
     gap: 12px;
 }
-.destination strong,
-.warning strong {
+.destination strong {
     font-weight: 700;
 }
 .destination button:first-of-type {
@@ -383,10 +379,6 @@ canvas[data-walker] + .pins {
     padding: 28px;
     text-align: center;
     width: min(400px, 90vw);
-}
-.warning a {
-    margin-top: 12px;
-    text-decoration: underline;
 }
 .touch {
     display: none;
